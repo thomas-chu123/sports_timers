@@ -14,6 +14,11 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         browser = p.chromium.launch(args=['--no-sandbox'], **options)
         context = browser.new_context(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True)
         context.add_init_script("""
+        const session = new EventTarget();
+        session.type = 'auto';
+        session.state = 'active';
+        Object.defineProperty(navigator, 'audioSession', {value: session, configurable: true});
+        window.mockAudioSession = session;
         window.played = [];
         const original = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function(...args) {
@@ -88,6 +93,17 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('#templateNotice')).to_contain_text('已儲存')
         page.locator('#close').click()
         expect(page.locator('#digits')).to_have_text('00:04')
+        assert page.evaluate("mockAudioSession.type") == 'ambient'
+        page.evaluate("mockAudioSession.state = 'interrupted'")
+        before = page.evaluate('played.length')
+        page.locator('#primary').click()
+        expect(page.locator('#recover-audio')).to_be_visible()
+        assert page.evaluate('played.length') == before
+        page.evaluate("""mockAudioSession.state = 'active';
+                         mockAudioSession.dispatchEvent(new Event('statechange'));""")
+        expect(page.locator('#recover-audio')).to_be_hidden()
+        page.wait_for_function('n => played.length > n', arg=before)
+        page.locator('#reset').click()
         assert not errors,errors
         print('PASS: project subpath, five viewports, templates, offline app + audio, play/pause/resume, skip, reset, no duplicate cue')
         browser.close()
