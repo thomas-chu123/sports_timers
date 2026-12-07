@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141609"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>HIIT Timer｜高強度間歇訓練</title><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple-180.png"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css"></head>
+<body><main class="app"><header><div><div class="eyebrow">INTERVAL TRAINING</div><h1>HIIT Timer</h1><p>高強度間歇訓練</p></div><button id="open" class="settings-button" aria-haspopup="dialog">⚙ 設定</button></header>
+<div class="layout"><section class="hero" id="hero" data-phase="ready" aria-label="目前階段">
+<div class="hero-top"><span class="chip" id="mode">待開始</span><span id="sequence"></span></div>
+<div class="phase" id="phase" aria-live="polite"></div><div class="digits" id="digits" role="timer" aria-live="off">00:05</div>
+<div class="progress" aria-hidden="true"><div id="fill"></div></div></section>
+<div class="rail"><section class="next card" id="nextCard"><div><div class="label">下一階段</div><strong id="next">鍛鍊</strong></div><strong id="nextTime">00:30</strong></section>
+<section class="stats card" aria-label="剩餘訓練"><div><strong id="reps"></strong><span>剩餘週期</span></div><div><strong id="sets"></strong><span>剩餘循環</span></div><div><strong id="total"></strong><span>剩餘總時間</span></div></section>
+<section class="controls" aria-label="計時器控制"><button id="primary" class="primary">▶ 開始</button><div class="secondary"><button id="reset">↺ 重置</button><button id="skip">⏭ 下一階段</button></div></section></div></div>
+<footer><span id="offline" role="status">正在準備離線功能…</span><button id="update" hidden>更新版本</button><span id="wake" hidden></span></footer>
+<dialog id="settings" aria-labelledby="settingsTitle"><form id="settingsForm" novalidate><div class="dialog-head"><div><div class="eyebrow">YOUR WORKOUT</div><h2 id="settingsTitle">訓練設定</h2></div><button id="close" type="button">關閉</button></div>
+<p class="muted" id="notice" hidden>訓練中可調整語音。要改時間或載入模板，請先重置。</p>
+<fieldset id="timing"><legend>間歇與循環</legend><div id="fields"></div></fieldset>
+<fieldset><legend>英文倒數語音</legend><label class="setting-row" for="voice"><span>播放 Five 到 One</span><input type="checkbox" id="voice"></label><label class="setting-row" for="volume"><span>音量 <output id="volumeOut"></output></span><input type="range" id="volume" min="0" max="100"></label><button type="button" id="sample">試聽 Five</button><p id="audioNotice" class="muted" role="status"></p></fieldset>
+<fieldset id="templateGroup"><legend>訓練模板</legend><label class="setting-row" for="templates"><span>已儲存</span><select id="templates"></select></label><div class="template-actions"><button id="loadTemplate" type="button">載入</button><button id="deleteTemplate" type="button">刪除</button></div>
+<label class="setting-row" for="templateName"><span>新模板名稱</span><input id="templateName" maxlength="32" placeholder="例：晨間 8 分鐘"></label><button id="saveTemplate" type="button">儲存模板</button><p id="templateNotice" class="muted" role="status"></p></fieldset>
+<button type="submit" class="primary">完成</button></form></dialog></main><script type="module" src="./app.mjs"></script></body></html>

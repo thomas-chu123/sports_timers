@@ -1,0 +1,74 @@
+"""Optional browser regression suite. Install Playwright, then run this file."""
+import http.server, os, pathlib, threading
+from playwright.sync_api import sync_playwright, expect
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args): pass
+
+site = pathlib.Path(__file__).resolve().parents[0]
+handler = lambda *args, **kwargs: Quiet(*args, directory=site.parent, **kwargs)
+with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with sync_playwright() as p:
+        options = {'executable_path': os.environ['CHROMIUM_PATH']} if 'CHROMIUM_PATH' in os.environ else {}
+        browser = p.chromium.launch(args=['--no-sandbox'], **options)
+        context = browser.new_context(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True)
+        context.add_init_script("""
+        window.played = [];
+        const original = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function(...args) {
+          if (this.buffer?.duration > 0.08) window.played.push(this.buffer.duration);
+          return original.apply(this,args);
+        };
+        """)
+        page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.goto(f'http://127.0.0.1:{server.server_port}/{site.name}/')
+        expect(page.locator('#offline')).to_have_text('離線資源已備妥')
+        page.wait_for_function('navigator.serviceWorker.controller !== null')
+        expect(page.locator('#total')).to_have_text('09:50')
+        for width,height in [(320,568),(390,844),(844,390),(768,1024),(1024,768)]:
+            page.set_viewport_size({'width':width,'height':height})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            expect(page.locator('#primary')).to_be_visible()
+        page.set_viewport_size({'width':390,'height':844})
+        page.locator('#open').click()
+        for key,value in {'ready':3,'work':3,'rest':2,'reps':2,'sets':1,'between':0,'cool':2}.items():
+            field=page.locator('#setting-'+key);field.fill(str(value));field.press('Tab')
+        page.locator('#templateName').fill('短測試')
+        page.locator('#saveTemplate').click()
+        expect(page.locator('#templateNotice')).to_contain_text('已儲存')
+        page.locator('#close').click()
+        expect(page.locator('#total')).to_have_text('00:13')
+        context.set_offline(True)
+        page.reload()
+        expect(page.locator('#offline')).to_have_text('離線資源已備妥')
+        expect(page.locator('#total')).to_have_text('00:13')
+        page.locator('#open').click()
+        expect(page.locator('#templates option').last).to_have_text('短測試')
+        page.locator('#sample').click()
+        expect(page.locator('#audioNotice')).to_have_text('正在播放 Five')
+        page.wait_for_function('played.length === 1')
+        page.locator('#close').click()
+        page.locator('#primary').click()
+        page.wait_for_function('played.length === 2')
+        page.locator('#primary').click()
+        expect(page.locator('#mode')).to_have_text('已暫停')
+        paused=page.locator('#digits').text_content()
+        page.wait_for_timeout(1100)
+        expect(page.locator('#digits')).to_have_text(paused)
+        assert page.evaluate('played.length')==2
+        page.locator('#primary').click()
+        page.wait_for_timeout(150)
+        assert page.evaluate('played.length')==2
+        page.locator('#skip').click()
+        expect(page.locator('#phase')).to_have_text('鍛鍊')
+        page.wait_for_function('played.length === 3')
+        page.locator('#reset').click()
+        expect(page.locator('#mode')).to_have_text('待開始')
+        expect(page.locator('#digits')).to_have_text('00:03')
+        assert not errors,errors
+        print('PASS: project subpath, five viewports, templates, offline app + audio, play/pause/resume, skip, reset, no duplicate cue')
+        browser.close()
+    server.shutdown()
