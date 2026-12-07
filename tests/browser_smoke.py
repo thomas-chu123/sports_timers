@@ -67,7 +67,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('#offline')).to_have_text('離線資源已備妥')
         expect(page.locator('#total')).to_have_text('00:13')
         page.locator('#open').click()
-        page.evaluate("""async () => {
+        clip_durations = page.evaluate("""async () => {
           const ctx = new OfflineAudioContext(1, 1, 44100);
           for (const style of ['male','female']) for (const cue of ['one','two','three','four','five','go','rest']) {
             const r = await fetch('./sounds/'+(style === 'female' ? 'female/' : '')+cue+'.mp3');
@@ -81,6 +81,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
               throw new Error('Unexpected cue level '+cue+': peak '+peak+', RMS '+rms);
             (cueClips[style] ??= {})[cue] = clip.duration;
           }
+          return cueClips;
         }""")
         expect(page.locator('#templates option').last).to_have_text('短測試')
         expect(page.locator('#voiceStyle')).to_have_value('female')
@@ -190,7 +191,9 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('#voiceStyle option').last).to_have_text('男性')
         page.locator('#sample').click()
         expect(page.locator('#audioNotice')).to_have_text('Five を再生中')
-        assert page.evaluate('Math.abs(played.at(-1)-cueClips.male.five)<0.002 && Math.abs(played.at(-1)-cueClips.female.five)>0.002')
+        sample_duration = page.evaluate('played.at(-1)')
+        assert abs(sample_duration - clip_durations['male']['five']) < 0.002
+        assert abs(sample_duration - clip_durations['female']['five']) > 0.002
         page.locator('#close').click()
         page.reload()
         expect(page.locator('html')).to_have_attribute('lang','ja')
