@@ -24,54 +24,63 @@ function applyLanguage(){
  templateMenu(selected());
 }
 const old=read(prefKey,{});let language=safeLanguage(old?.language),config=normalize(old?.config),voice=old?.voice!==false,volume=Number.isFinite(old?.volume)?Math.max(0,Math.min(100,old.volume)):85;
+const safeVoice=value=>value==='male'?'male':'female';
+let voiceStyle=safeVoice(old?.voiceStyle);
+$('voiceStyle').value=voiceStyle;
 let templates=read(templateKey,[]);templates=Array.isArray(templates)?templates.filter(x=>typeof x?.name==='string'&&x.config).slice(0,30):[];
 const timer=new Timer(config),countdown=new Countdown(),boundaries=new BoundaryCues();
 let frame, lock=null, requesting=false, waiting=null, refreshPending=false, reloading=false;
 const busy=s=>s.mode==='running'||s.mode==='paused';
 const audioFiles=['one','two','three','four','five','go','rest'];
-let context,activeSound,audioPrepared,clips,resuming=false,audioFailed=false,requestedAt=0;
+let context,activeSound,resuming=false,requestedAt=0,previewRequest=0;
 const audioSession=navigator.audioSession;
 function requestMix(){
  // A foreground cue should coexist with Spotify instead of asking for exclusive playback.
  try{if(audioSession&&audioSession.type!=='ambient')audioSession.type='ambient';}catch{}
 }
 requestMix();
-const rawClips=Promise.all(audioFiles.map(async name=>{const r=await fetch(new URL('../../sounds/'+name+'.mp3',import.meta.url));if(!r.ok)throw Error('Audio file missing');return r.arrayBuffer();}));
-rawClips.catch(()=>{audioFailed=true;});
 let offlineDecoder;
 try{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(C)offlineDecoder=new C(1,1,44100);}catch{}
-function decodeWith(decoder){return rawClips.then(list=>Promise.all(list.map(a=>new Promise((resolve,reject)=>{const promise=decoder.decodeAudioData(a.slice(0),resolve,reject);promise?.then(resolve,reject);}))));}
-let predecoded=offlineDecoder?decodeWith(offlineDecoder).catch(()=>null):null;
-predecoded?.then(r=>{if(r)clips=r;});
+const voiceBanks=Object.fromEntries(['female','male'].map(style=>{
+ const folder=style==='female'?'female/':'';
+ const raw=Promise.all(audioFiles.map(async name=>{const r=await fetch(new URL('../../sounds/'+folder+name+'.mp3',import.meta.url));if(!r.ok)throw Error('Audio file missing');return r.arrayBuffer();}));
+ const bank={raw,clips:null,prepared:null,failed:false};
+ raw.catch(()=>{bank.failed=true;});
+ bank.predecoded=offlineDecoder?decodeWith(offlineDecoder,raw).then(clips=>bank.clips=clips).catch(()=>null):null;
+ return [style,bank];
+}));
+function decodeWith(decoder,raw){return raw.then(list=>Promise.all(list.map(a=>new Promise((resolve,reject)=>{const promise=decoder.decodeAudioData(a.slice(0),resolve,reject);promise?.then(resolve,reject);}))));}
 function resumeAudio(force=false){
  if(!context||document.hidden||(!force&&resuming)||context.state==='running')return;
  if(!force&&audioSession?.state==='interrupted')return;
  resuming=true;try{context.resume().catch(()=>{}).finally(()=>{resuming=false;});}catch{resuming=false;}
 }
 function prepare(){
+ const bank=voiceBanks[voiceStyle];
  requestMix();requestedAt=Date.now();
  try{if(!context){
-  const C=window.AudioContext||window.webkitAudioContext;if(!C){audioFailed=true;return;}
+  const C=window.AudioContext||window.webkitAudioContext;if(!C){bank.failed=true;return;}
   context=new C();
   context.addEventListener('statechange',()=>{if(context.state==='running'&&!document.hidden&&timer.mode==='running')tick();});
   // Unlock Web Audio from a real tap, before any async decode or download.
   const b=context.createBufferSource();b.buffer=context.createBuffer(1,1,context.sampleRate);b.connect(context.destination);b.start(0);
  }
  resumeAudio(true);
- if(!audioPrepared)audioPrepared=Promise.resolve(predecoded).then(r=>r||decodeWith(context)).then(r=>{clips=r;return r;}).catch(()=>{audioFailed=true;return null;});
- }catch{audioFailed=true;}
+ if(!bank.prepared)bank.prepared=Promise.resolve(bank.predecoded).then(r=>r||decodeWith(context,bank.raw)).then(r=>bank.clips=r).catch(()=>{bank.failed=true;return null;});
+ return bank.prepared;
+ }catch{bank.failed=true;}
 }
 const recovery=document.createElement('button');
 recovery.id='recover-audio';recovery.hidden=true;recovery.type='button';setLocalized(recovery,'recover');
 $('offline').after(recovery);
 recovery.addEventListener('click',()=>{prepare();tick();});
-function canPlay(){return !!clips&&context?.state==='running'&&audioSession?.state!=='interrupted'&&!document.hidden;}
+function canPlay(){return !!voiceBanks[voiceStyle].clips&&context?.state==='running'&&audioSession?.state!=='interrupted'&&!document.hidden;}
 function showAudioRecovery(s){
- recovery.hidden=!(s.mode==='running'&&voice&&volume&&!document.hidden&&!canPlay()&&(audioFailed||Date.now()-requestedAt>600));
+ recovery.hidden=!(s.mode==='running'&&voice&&volume&&!document.hidden&&!canPlay()&&(voiceBanks[voiceStyle].failed||Date.now()-requestedAt>600));
 }
 function stopSound(){if(activeSound){try{activeSound.stop();}catch{}activeSound=null;}}
 function play(n){if(!canPlay()||!voice||!volume)return false;
- try{stopSound();const source=context.createBufferSource(),gain=context.createGain();source.buffer=clips[n-1];gain.gain.value=volume/100;source.connect(gain).connect(context.destination);
+ try{stopSound();const source=context.createBufferSource(),gain=context.createGain();source.buffer=voiceBanks[voiceStyle].clips[n-1];gain.gain.value=volume/100;source.connect(gain).connect(context.destination);
  source.onended=()=>{if(activeSound===source)activeSound=null;};activeSound=source;source.start();return true;}catch{return false;}}
 audioSession?.addEventListener?.('statechange',()=>{
  if(audioSession.state==='interrupted')stopSound();
@@ -136,7 +145,7 @@ function foreground(){if(document.hidden){stopSound();releaseLock();boundaries.c
 document.addEventListener('visibilitychange',foreground);window.addEventListener('pageshow',foreground);
 window.addEventListener('pagehide',()=>{stopSound();releaseLock();boundaries.clear();});
 
-function persist(){if(!save(prefKey,{config,voice,volume,language}))message('templateNotice','storageUnavailable');}
+function persist(){if(!save(prefKey,{config,voice,volume,language,voiceStyle}))message('templateNotice','storageUnavailable');}
 const form=$('settingsForm'),dialog=$('settings'),fields={};
 const unlockEdit=document.createElement('button');
 unlockEdit.id='unlock-edit';unlockEdit.type='button';unlockEdit.hidden=true;
@@ -170,11 +179,21 @@ function templateMenu(selected=-1){const el=$('templates');el.replaceChildren(ne
 function applyAudio(){voice=$('voice').checked;volume=Number($('volume').value);put('volumeOut',volume+'%');
  if(volume===0||!voice)stopSound();else prepare();persist();}
 $('voice').addEventListener('change',applyAudio);$('volume').addEventListener('input',applyAudio);
+$('voiceStyle').addEventListener('change',()=>{
+ const next=safeVoice($('voiceStyle').value);if(next===voiceStyle)return;
+ voiceStyle=next;previewRequest++;stopSound();
+ message('audioNotice','');if(voice&&volume)prepare();persist();
+});
 $('sample').addEventListener('click',async()=>{if(timer.mode==='running'){message('audioNotice','previewPause');return;}
- prepare();await audioPrepared;if(!voice||volume===0){message('audioNotice','previewEnable');return;}message('audioNotice',play(5)?'previewPlaying':'previewFailed');});
+ if(!voice||volume===0){message('audioNotice','previewEnable');return;}
+ const request=++previewRequest;await prepare();
+ if(request!==previewRequest||!dialog.open||timer.mode==='running')return;
+ if(!voice||volume===0){message('audioNotice','previewEnable');return;}
+ message('audioNotice',play(5)?'previewPlaying':'previewFailed');});
 $('open').addEventListener('click',()=>{const s=timer.snapshot();fill();templateMenu();$('voice').checked=voice;$('volume').value=volume;put('volumeOut',volume+'%');
  syncSettingsLock(s);message('audioNotice','');message('templateNotice','');dialog.showModal();});
 $('close').addEventListener('click',()=>{applyFields();dialog.close();});
+dialog.addEventListener('close',()=>{previewRequest++;});
 form.addEventListener('submit',e=>{e.preventDefault();applyFields();dialog.close();});
 const selected=()=>{const v=$('templates').value;return v===''?-1:Number(v);};
 $('loadTemplate').addEventListener('click',()=>{if(busy(timer.snapshot()))return;const t=templates[selected()];if(!t){message('templateNotice','templatePick');return;}config=normalize(t.config);timer.reset(config);countdown.clear();fill();persist();tick();message('templateNotice','templateLoaded',{name:t.name});});

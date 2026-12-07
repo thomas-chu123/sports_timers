@@ -67,10 +67,27 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('#offline')).to_have_text('離線資源已備妥')
         expect(page.locator('#total')).to_have_text('00:13')
         page.locator('#open').click()
+        page.evaluate("""async () => {
+          const ctx = new OfflineAudioContext(1, 1, 44100);
+          for (const style of ['male','female']) for (const cue of ['one','two','three','four','five','go','rest']) {
+            const r = await fetch('./sounds/'+(style === 'female' ? 'female/' : '')+cue+'.mp3');
+            if (!r.ok) throw new Error('Missing offline '+cue);
+            const clip = await ctx.decodeAudioData(await r.arrayBuffer());
+            const pcm = clip.getChannelData(0);
+            let peak = 0, squares = 0;
+            for (const x of pcm) { peak = Math.max(peak, Math.abs(x)); squares += x*x; }
+            const rms = Math.sqrt(squares/pcm.length);
+            if (peak > 0.95 || rms < 0.12 || rms > 0.25 || clip.duration >= 1)
+              throw new Error('Unexpected cue level '+cue+': peak '+peak+', RMS '+rms);
+            (cueClips[style] ??= {})[cue] = clip.duration;
+          }
+        }""")
         expect(page.locator('#templates option').last).to_have_text('短測試')
+        expect(page.locator('#voiceStyle')).to_have_value('female')
         page.locator('#sample').click()
         expect(page.locator('#audioNotice')).to_have_text('正在播放 Five')
         page.wait_for_function('played.length === 1')
+        assert page.evaluate('Math.abs(played[0]-cueClips.female.five)<0.002')
         page.locator('#close').click()
         page.locator('#primary').click()
         page.wait_for_function('played.length === 2')
@@ -121,21 +138,6 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         page.wait_for_function('n => played.length > n', arg=before)
         page.locator('#reset').click()
         # Natural prepare -> work -> rest, still offline. Match actual decoded clip duration.
-        page.evaluate("""async () => {
-          const ctx = new OfflineAudioContext(1, 1, 44100);
-          for (const cue of ['one','two','three','four','five','go','rest']) {
-            const r = await fetch('./sounds/'+cue+'.mp3');
-            if (!r.ok) throw new Error('Missing offline '+cue);
-            const clip = await ctx.decodeAudioData(await r.arrayBuffer());
-            const pcm = clip.getChannelData(0);
-            let peak = 0, squares = 0;
-            for (const x of pcm) { peak = Math.max(peak, Math.abs(x)); squares += x*x; }
-            const rms = Math.sqrt(squares/pcm.length);
-            if (peak > 0.95 || rms < 0.13 || rms > 0.25)
-              throw new Error('Unexpected cue level '+cue+': peak '+peak+', RMS '+rms);
-            cueClips[cue] = clip.duration;
-          }
-        }""")
         page.locator('#open').click()
         for key,value in {'ready':1,'work':2,'rest':2}.items():
             field=page.locator('#setting-'+key);field.fill(str(value));field.press('Tab')
@@ -143,9 +145,9 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         before=page.evaluate('played.length')
         page.locator('#primary').click()
         expect(page.locator('#phase')).to_have_text('鍛鍊')
-        page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.go)<0.002)",arg=before)
+        page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.female.go)<0.002)",arg=before)
         expect(page.locator('#phase')).to_have_text('休息')
-        page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.rest)<0.002)",arg=before)
+        page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.female.rest)<0.002)",arg=before)
         page.locator('#reset').click()
         expect(page.locator('#appVersion')).to_have_text('目前版本 v'+base_version)
         page.locator('#update').click()
@@ -178,20 +180,26 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('html')).to_have_attribute('lang','en')
         expect(page.locator('#settingsTitle')).to_have_text('Workout settings')
         expect(page.locator('#mode')).to_have_text('Paused')
+        expect(page.locator('#voiceStyle option').last).to_have_text('Male')
+        page.locator('#voiceStyle').select_option('male')
         expect(page.locator('#setting-ready')).to_be_disabled()
         page.locator('#language').select_option('ja')
         expect(page.locator('html')).to_have_attribute('lang','ja')
         expect(page.locator('#settingsTitle')).to_have_text('トレーニング設定')
         expect(page.locator('#mode')).to_have_text('一時停止中')
+        expect(page.locator('#voiceStyle option').last).to_have_text('男性')
         page.locator('#sample').click()
         expect(page.locator('#audioNotice')).to_have_text('Five を再生中')
+        assert page.evaluate('Math.abs(played.at(-1)-cueClips.male.five)<0.002 && Math.abs(played.at(-1)-cueClips.female.five)>0.002')
         page.locator('#close').click()
         page.reload()
         expect(page.locator('html')).to_have_attribute('lang','ja')
         expect(page.locator('#offline')).to_have_text('オフラインで利用できます')
         page.locator('#open').click()
         expect(page.locator('#templates option').last).to_have_text('解鎖後建立')
+        expect(page.locator('#voiceStyle')).to_have_value('male')
         page.locator('#language').select_option('zh-Hant')
+        expect(page.locator('#voiceStyle')).to_have_value('male')
         expect(page.locator('#settingsTitle')).to_have_text('訓練設定')
         page.locator('#close').click()
         assert not errors,errors
