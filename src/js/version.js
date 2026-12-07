@@ -1,1 +1,1 @@
-globalThis.HIIT_VERSION = '1.4.1';
+globalThis.HIIT_VERSION = '1.4.2';

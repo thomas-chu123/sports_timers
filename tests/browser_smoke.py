@@ -36,9 +36,29 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         window.mockAudioSession = session;
         window.played = [];
         window.cueClips = {};
+        window.cueMarks = {};
+        window.cueEvents = [];
+        window.markAudio = bytes => {
+          let mark = 2166136261;
+          for (const octet of new Uint8Array(bytes)) mark = Math.imul(mark ^ octet, 16777619);
+          return mark >>> 0;
+        };
+        const marks = new WeakMap();
+        const decode = BaseAudioContext.prototype.decodeAudioData;
+        BaseAudioContext.prototype.decodeAudioData = function(bytes, onSuccess, onFailure) {
+          const mark = markAudio(bytes);
+          const setMark = decoded => { marks.set(decoded, mark); return decoded; };
+          return decode.call(this, bytes, decoded => {
+            setMark(decoded);
+            onSuccess?.(decoded);
+          }, onFailure ?? (()=>{})).then(setMark);
+        };
         const original = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function(...args) {
-          if (this.buffer?.duration > 0.08) window.played.push(this.buffer.duration);
+          if (this.buffer?.duration > 0.08) {
+            window.played.push(this.buffer.duration);
+            window.cueEvents.push([marks.get(this.buffer), document.querySelector('#hero').dataset.phase]);
+          }
           return original.apply(this,args);
         };
         """)
@@ -72,7 +92,9 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
           for (const style of ['male','female']) for (const cue of ['one','two','three','four','five','go','rest']) {
             const r = await fetch('./sounds/'+(style === 'female' ? 'female/' : '')+cue+'.mp3');
             if (!r.ok) throw new Error('Missing offline '+cue);
-            const clip = await ctx.decodeAudioData(await r.arrayBuffer());
+            const bytes = await r.arrayBuffer();
+            (cueMarks[style] ??= {})[cue] = markAudio(bytes);
+            const clip = await ctx.decodeAudioData(bytes);
             const pcm = clip.getChannelData(0);
             let peak = 0, squares = 0;
             for (const x of pcm) { peak = Math.max(peak, Math.abs(x)); squares += x*x; }
@@ -138,18 +160,32 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('#recover-audio')).to_be_hidden()
         page.wait_for_function('n => played.length > n', arg=before)
         page.locator('#reset').click()
-        # Natural prepare -> work -> rest, still offline. Match actual decoded clip duration.
+        # Real offline playback through two rounds, including natural rest -> work.
+        # Identify the actual compressed asset chosen, not just a similar clip length.
+        for style in ('female', 'male'):
+            page.locator('#open').click()
+            for key,value in {'ready':1,'work':2,'rest':5}.items():
+                field=page.locator('#setting-'+key);field.fill(str(value));field.press('Tab')
+            page.locator('#voiceStyle').select_option(style)
+            page.locator('#close').click()
+            page.evaluate('cueEvents.length = 0')
+            page.locator('#primary').click()
+            events = page.wait_for_function("""style => {
+              const {go,rest} = cueMarks[style];
+              const transitions = cueEvents.filter(([mark])=>mark === go || mark === rest);
+              return transitions.length >= 4 && transitions.map(([mark,phase])=>[mark === go ? 'go' : 'rest',phase]);
+            }""", arg=style, timeout=16000).json_value()
+            assert events == [['go','work'],['rest','rest'],['go','work'],['rest','cool']], (style, events)
+            # All five countdown numbers, including One, were actually played during REST.
+            recognized = page.evaluate("""style => {
+              return ['five','four','three','two','one'].every(name =>
+                cueEvents.some(([mark,phase])=>phase === 'rest' && mark === cueMarks[style][name]));
+            }""", style)
+            assert recognized, style
+            page.locator('#reset').click()
         page.locator('#open').click()
-        for key,value in {'ready':1,'work':2,'rest':2}.items():
-            field=page.locator('#setting-'+key);field.fill(str(value));field.press('Tab')
+        page.locator('#voiceStyle').select_option('female')
         page.locator('#close').click()
-        before=page.evaluate('played.length')
-        page.locator('#primary').click()
-        expect(page.locator('#phase')).to_have_text('鍛鍊')
-        page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.female.go)<0.002)",arg=before)
-        expect(page.locator('#phase')).to_have_text('休息')
-        page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.female.rest)<0.002)",arg=before)
-        page.locator('#reset').click()
         expect(page.locator('#appVersion')).to_have_text('目前版本 v'+base_version)
         page.locator('#update').click()
         expect(page.locator('#updateStatus')).to_contain_text('目前離線')
