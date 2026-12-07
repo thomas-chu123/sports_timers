@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args): pass
 
-site = pathlib.Path(__file__).resolve().parents[0]
+site = pathlib.Path(__file__).resolve().parents[1]
 handler = lambda *args, **kwargs: Quiet(*args, directory=site.parent, **kwargs)
 with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -109,7 +109,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         page.evaluate("""async () => {
           const ctx = new OfflineAudioContext(1, 1, 44100);
           for (const cue of ['go','rest']) {
-            const r = await fetch('./'+cue+'.mp3');
+            const r = await fetch('./sounds/'+cue+'.mp3');
             if (!r.ok) throw new Error('Missing offline '+cue);
             cueClips[cue] = (await ctx.decodeAudioData(await r.arrayBuffer())).duration;
           }

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#141609"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>HIIT Timer｜高強度間歇訓練</title><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple-180.png"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css"></head>
+<title>HIIT Timer｜高強度間歇訓練</title><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./images/apple-180.png"><link rel="icon" href="./images/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./src/css/style.css"></head>
 <body><main class="app"><header><div><div class="eyebrow">INTERVAL TRAINING</div><h1>HIIT Timer</h1><p>高強度間歇訓練</p></div><button id="open" class="settings-button" aria-haspopup="dialog">⚙ 設定</button></header>
 <div class="layout"><section class="hero" id="hero" data-phase="ready" aria-label="目前階段">
 <div class="hero-top"><span class="chip" id="mode">待開始</span><span id="sequence"></span></div>
@@ -17,4 +17,4 @@
 <fieldset><legend>英文倒數語音</legend><label class="setting-row" for="voice"><span>播放 Five 到 One、GO／REST</span><input type="checkbox" id="voice"></label><label class="setting-row" for="volume"><span>音量 <output id="volumeOut"></output></span><input type="range" id="volume" min="0" max="100"></label><button type="button" id="sample">試聽 Five</button><p id="audioNotice" class="muted" role="status"></p></fieldset>
 <fieldset id="templateGroup"><legend>訓練模板</legend><label class="setting-row" for="templates"><span>已儲存</span><select id="templates"></select></label><div class="template-actions"><button id="loadTemplate" type="button">載入</button><button id="deleteTemplate" type="button">刪除</button></div>
 <label class="setting-row" for="templateName"><span>新模板名稱</span><input id="templateName" maxlength="32" placeholder="例：晨間 8 分鐘"></label><button id="saveTemplate" type="button">儲存模板</button><p id="templateNotice" class="muted" role="status"></p></fieldset>
-<button type="submit" class="primary">完成</button></form></dialog></main><script type="module" src="./app.mjs"></script></body></html>
+<button type="submit" class="primary">完成</button></form></dialog></main><script type="module" src="./src/js/app.mjs"></script></body></html>

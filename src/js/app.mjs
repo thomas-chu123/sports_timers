@@ -18,7 +18,7 @@ function requestMix(){
  try{if(audioSession&&audioSession.type!=='ambient')audioSession.type='ambient';}catch{}
 }
 requestMix();
-const rawClips=Promise.all(audioFiles.map(async name=>{const r=await fetch('./'+name+'.mp3');if(!r.ok)throw Error('Audio file missing');return r.arrayBuffer();}));
+const rawClips=Promise.all(audioFiles.map(async name=>{const r=await fetch(new URL('../../sounds/'+name+'.mp3',import.meta.url));if(!r.ok)throw Error('Audio file missing');return r.arrayBuffer();}));
 rawClips.catch(()=>{audioFailed=true;});
 let offlineDecoder;
 try{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(C)offlineDecoder=new C(1,1,44100);}catch{}

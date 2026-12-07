@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import{Timer,Countdown,BoundaryCues,plan,defaults,normalize,clock}from './timer.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import{Timer,Countdown,BoundaryCues,plan,defaults,normalize,clock}from '../src/js/timer.mjs';
 const fixture={ready:5,work:7,rest:3,reps:2,sets:2,between:6,cool:4};
 function edit(){let t=0;return {timer:new Timer(fixture,()=>t),at:n=>{t=n;}};}
 test('default 09:50 and phase order replaces the last rest in each set',()=>{const p=plan(defaults);assert.equal(p.at(-1).end,590000);assert.equal(p.filter(x=>x.type==='work').length,12);assert.equal(p.filter(x=>x.type==='rest').length,9);assert.equal(p.filter(x=>x.type==='between').length,2);});

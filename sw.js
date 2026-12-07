@@ -1,6 +1,6 @@
 const PREFIX='hiit-timer:'+self.registration.scope+':';
-const CACHE=PREFIX+'v1.1.0';
-const files=['./','./index.html','./style.css','./app.mjs','./timer.mjs','./manifest.webmanifest','./icon.svg','./apple-180.png','./icon-192.png','./icon-512.png','./maskable-512.png','./one.mp3','./two.mp3','./three.mp3','./four.mp3','./five.mp3','./go.mp3','./rest.mp3'];
+const CACHE=PREFIX+'v1.1.1';
+const files=['./','./index.html','./src/css/style.css','./src/js/app.mjs','./src/js/timer.mjs','./manifest.webmanifest','./images/icon.svg','./images/apple-180.png','./images/icon-192.png','./images/icon-512.png','./images/maskable-512.png','./sounds/one.mp3','./sounds/two.mp3','./sounds/three.mp3','./sounds/four.mp3','./sounds/five.mp3','./sounds/go.mp3','./sounds/rest.mp3'];
 const urls=new Set(files.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(files.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'}))))));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith(PREFIX)&&name!==CACHE)await caches.delete(name);await self.clients.claim();})()));

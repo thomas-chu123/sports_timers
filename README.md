@@ -21,7 +21,7 @@
 ## 開發與測試
 
 ```sh
-node --test *.test.mjs
+node --test tests/*.test.mjs
 python3 -m http.server 8765
 ```
 
@@ -37,5 +37,37 @@ python3 -m http.server 8765
 ```sh
 python -m pip install playwright
 python -m playwright install chromium
-python browser_smoke.py
+python tests/browser_smoke.py
 ```
+
+## 專案目錄
+
+```text
+index.html                # GitHub Pages 首頁（唯一 HTML 入口）
+manifest.webmanifest      # PWA 安裝與圖示設定
+sw.js                     # Service Worker，留在根目錄以涵蓋整站
+src/
+  css/style.css           # 介面與響應式版面
+  js/app.mjs              # UI、語音與 PWA 互動
+  js/timer.mjs            # 計時、階段及提示規則
+sounds/                   # ElevenLabs 英文倒數、GO、REST
+images/                   # 網站及主畫面圖示
+tests/                    # 計時、靜態路徑與瀏覽器離線測試
+.github/workflows/        # GitHub Actions CI
+```
+
+## Ubuntu／PM2 自架
+
+從 Git 儲存庫根目錄匯出網站必需檔案，不對外提供 `.git`、測試或工作流程：
+
+```sh
+SITE="$HOME/sports-timers-public"
+mkdir -p "$SITE"
+git archive HEAD index.html manifest.webmanifest sw.js src/ sounds/ images/ | tar -xf - -C "$SITE"
+
+pm2 start "$(command -v python3)" --name sports-timer --interpreter none -- \
+  -m http.server 13708 --bind 0.0.0.0 --directory "$SITE"
+pm2 save
+```
+
+先前用平面版自架的話，建議將新版匯出至乾淨的網站目錄，再讓 PM2 指向該目錄。手機使用 `http://<伺服器 IP>:13708/` 可查看介面；要安裝與離線使用請走 HTTPS，例如使用 Tailscale Serve 代理本機 13708。不要直接把 Python 測試伺服器暴露在公網。
