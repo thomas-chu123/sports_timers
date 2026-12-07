@@ -41,7 +41,7 @@ function render(){
  put('reps',s.remainingReps);put('sets',s.remainingSets);put('total',clock(s.totalSeconds));
  $('fill').style.transform='scaleX('+(p?Math.min(1,(p.end-s.elapsed)/(p.end-p.start)):0)+')';
  put('primary',{idle:'▶ 開始',running:'Ⅱ 暫停',paused:'▶ 繼續',done:'↻ 再做一次'}[s.mode]);
- $('skip').disabled=!busy(s);$('reset').disabled=s.mode==='idle';maybeRefresh(s);
+ $('skip').disabled=!busy(s);$('reset').disabled=s.mode==='idle';maybeRefresh(s);if(dialog.open)syncSettingsLock(s);
  // While priming audio, do not mark a cue used until clips become available.
  const n=(voice&&volume&&!clips&&!document.hidden)?null:countdown.cue(s,!document.hidden);
  if(n)play(n);
@@ -60,6 +60,23 @@ window.addEventListener('pagehide',()=>{stopSound();releaseLock();});
 
 function persist(){if(!save(prefKey,{config,voice,volume}))put('templateNotice','儲存空間不可用，本次變更不會保留。');}
 const form=$('settingsForm'),dialog=$('settings'),fields={};
+const unlockEdit=document.createElement('button');
+unlockEdit.id='unlock-edit';unlockEdit.type='button';unlockEdit.hidden=true;
+unlockEdit.textContent='結束這輪並修改設定';
+$('notice').after(unlockEdit);
+function syncSettingsLock(s){
+ const locked=busy(s);
+ if($('timing').disabled!==locked)$('timing').disabled=locked;
+ if($('templateGroup').disabled!==locked)$('templateGroup').disabled=locked;
+ $('notice').hidden=!locked;unlockEdit.hidden=!locked;
+ if(locked)put('notice','這輪尚未結束（含暫停）。可以先調語音，或結束這輪來修改時間及模板。');
+}
+unlockEdit.addEventListener('click',()=>{
+ if(!busy(timer.snapshot())){syncSettingsLock(timer.snapshot());return;}
+ if(!window.confirm('要結束並重置這輪訓練嗎？目前的進度不會保留。'))return;
+ timer.reset(config);countdown.clear();stopSound();releaseLock();fill();
+ tick();fields.ready.focus({preventScroll:true});
+});
 for(const [k,[min,max]] of Object.entries(bounds)){
  const row=document.createElement('label');row.className='setting-row';row.htmlFor='setting-'+k;
  const name=document.createElement('span');name.textContent=longLabel[k];const unit=document.createElement('small');unit.textContent=k==='reps'||k==='sets'?'次':'秒';name.append(unit);
@@ -78,7 +95,7 @@ $('voice').addEventListener('change',applyAudio);$('volume').addEventListener('i
 $('sample').addEventListener('click',async()=>{if(timer.mode==='running'){put('audioNotice','請先暫停訓練再試聽。');return;}
  prepare();await audioPrepared;if(!voice||volume===0){put('audioNotice','請開啟語音並調高音量。');return;}put('audioNotice',play(5)?'正在播放 Five':'無法播放；請確認離線資源已下載，再點一次試聽。');});
 $('open').addEventListener('click',()=>{const s=timer.snapshot();fill();templateMenu();$('voice').checked=voice;$('volume').value=volume;put('volumeOut',volume+'%');
- $('timing').disabled=busy(s);$('templateGroup').disabled=busy(s);$('notice').hidden=!busy(s);put('audioNotice','');put('templateNotice','');dialog.showModal();});
+ syncSettingsLock(s);put('audioNotice','');put('templateNotice','');dialog.showModal();});
 $('close').addEventListener('click',()=>{applyFields();dialog.close();});
 form.addEventListener('submit',e=>{e.preventDefault();applyFields();dialog.close();});
 const selected=()=>{const v=$('templates').value;return v===''?-1:Number(v);};
