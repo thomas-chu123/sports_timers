@@ -263,7 +263,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         page.locator('#close').click()
         page.locator('#openStats').click()
         expect(page.locator('#monthStatsTitle')).to_have_text('今月の記録')
-        expect(page.locator('#statsWeekdays th').last).to_have_text('週平均')
+        expect(page.locator('#statsWeekdays th').last.locator('span').last).to_have_text('週平均')
         page.locator('#closeStats').click()
         assert not errors,errors
         print('PASS: project subpath, five viewports, templates, offline app + audio, play/pause/resume, skip, reset, no duplicate cue')

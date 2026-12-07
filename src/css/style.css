@@ -31,3 +31,4 @@ dialog{width:min(95%,510px);max-height:90dvh;border:1px solid var(--line);border
 .training-calendar .future{opacity:.52}.training-calendar [aria-current=date]{box-shadow:inset 0 0 0 1px var(--work)}.training-calendar .week-avg{background:#1f2a2a;color:var(--cool);font-weight:800}
 .stats-summary{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin:.65rem 0 .35rem}
 .stats-summary div{background:var(--panel);border:1px solid var(--line);padding:.5rem .65rem;border-radius:.65rem}.stats-summary dt{color:var(--soft);font-size:.74rem}.stats-summary dd{margin:.15rem 0 0;font-weight:850;color:var(--work);font-variant-numeric:tabular-nums}
+.training-calendar th span,.training-calendar .week-total,.training-calendar .week-daily{display:block}.training-calendar .week-total{color:var(--text)}.training-calendar .week-daily,.training-calendar th span+span{color:var(--cool);font-size:.9em}

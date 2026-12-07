@@ -52,7 +52,7 @@ export class MonthlyStats{
    });
    const elapsed=days.filter(d=>d?.ms!=null);
    const sum=elapsed.reduce((a,d)=>a+d.ms,0);
-   total+=sum;weeks.push({days,average:elapsed.length?sum/elapsed.length:null});
+   total+=sum;weeks.push({days,total:elapsed.length?sum:null,average:elapsed.length?sum/elapsed.length:null});
   }
   return {month:new Date(y,m,1),weeks,total,average:total/today,saved:this.saved};
  }

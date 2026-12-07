@@ -135,8 +135,10 @@ function drawStats(now=Date.now(),force=false){
  const {month,weeks,total,average,saved}=trainingLog.summary(now);
  put('statsMonth',new Intl.DateTimeFormat(language,{year:'numeric',month:'long'}).format(month));
  const weekday=new Intl.DateTimeFormat(language,{weekday:'short',timeZone:'UTC'});
- const hd=(text)=>{const node=document.createElement('th');node.scope='col';node.textContent=text;return node;};
- $('statsWeekdays').replaceChildren(...Array.from({length:7},(_,i)=>hd(weekday.format(new Date(Date.UTC(2024,0,1+i))))),hd(t('weekAverage')));
+ const hd=(...labels)=>{const node=document.createElement('th');node.scope='col';
+  for(const label of labels){const line=document.createElement('span');line.textContent=label;node.append(line);}
+  return node;};
+ $('statsWeekdays').replaceChildren(...Array.from({length:7},(_,i)=>hd(weekday.format(new Date(Date.UTC(2024,0,1+i))))),hd(t('weekTotal'),t('weekAverage')));
  const rows=weeks.map(w=>{
   const row=document.createElement('tr');
   for(const day of w.days){
@@ -152,8 +154,12 @@ function drawStats(now=Date.now(),force=false){
    if(ms!==null)cell.title=statTime(ms);
    cell.append(date,spent);
   }
-  const avg=row.insertCell();avg.className='week-avg';avg.textContent=statTime(w.average,true);
-  if(w.average!=null)avg.title=statTime(w.average);
+  const avg=row.insertCell();avg.className='week-avg';
+  const weekTotal=document.createElement('span'),daily=document.createElement('span');
+  weekTotal.className='week-total';weekTotal.textContent=statTime(w.total,true);
+  daily.className='week-daily';daily.textContent=statTime(w.average,true);
+  if(w.average!=null)avg.title=t('weekTotal')+' '+statTime(w.total)+' / '+t('weekAverage')+' '+statTime(w.average);
+  avg.append(weekTotal,daily);
   return row;
  });
  $('statsCalendar').replaceChildren(...rows);
