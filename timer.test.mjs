@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import{Timer,Countdown,plan,defaults,normalize,clock}from './timer.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import{Timer,Countdown,BoundaryCues,plan,defaults,normalize,clock}from './timer.mjs';
 const fixture={ready:5,work:7,rest:3,reps:2,sets:2,between:6,cool:4};
 function edit(){let t=0;return {timer:new Timer(fixture,()=>t),at:n=>{t=n;}};}
 test('default 09:50 and phase order replaces the last rest in each set',()=>{const p=plan(defaults);assert.equal(p.at(-1).end,590000);assert.equal(p.filter(x=>x.type==='work').length,12);assert.equal(p.filter(x=>x.type==='rest').length,9);assert.equal(p.filter(x=>x.type==='between').length,2);});
@@ -9,3 +9,28 @@ test('one foreground tick can catch up across multiple phases',()=>{const {timer
 test('all cue seconds are spoken once per phase; missed seconds are not queued',()=>{const {timer:t,at}=edit(),c=new Countdown();t.start();assert.equal(c.cue(t.snapshot()),5);assert.equal(c.cue(t.snapshot()),null);at(2200);assert.equal(c.cue(t.snapshot(),false),null);assert.equal(c.cue(t.snapshot()),null);at(4300);assert.equal(c.cue(t.snapshot()),1);at(7000);assert.equal(c.cue(t.snapshot()),5);t.pause();assert.equal(c.cue(t.snapshot()),null);t.start();assert.equal(c.cue(t.snapshot()),null);});
 test('formats long workouts without wrapping minutes',()=>assert.equal(clock(3601),'60:01'));
 
+
+test('GO and REST follow natural boundaries without repeating or announcing a skip',()=>{
+ const {timer:t,at}=edit(), b=new BoundaryCues();
+ b.observe(t.snapshot(),0,true);t.start();b.observe(t.snapshot(),0,true);
+ at(4800);b.observe(t.snapshot(),4800,true);
+ at(5000);assert.equal(b.observe(t.snapshot(),5000,true),6);
+ b.consume();assert.equal(b.observe(t.snapshot(),5050,true),null);
+ at(11900);b.observe(t.snapshot(),11900,true);
+ at(12000);assert.equal(b.observe(t.snapshot(),12000,true),7);
+ b.consume();t.skip();b.sync(t.snapshot(),12000);assert.equal(b.observe(t.snapshot(),12010,true),null);
+ at(40000);assert.equal(b.observe(t.snapshot(),40000,true),null);
+});
+test('a boundary cue can briefly wait for audio but expires instead of playing late',()=>{
+ const {timer:t,at}=edit(),b=new BoundaryCues();t.start();
+ at(4900);b.observe(t.snapshot(),4900,true);
+ at(5000);assert.equal(b.observe(t.snapshot(),5000,true),6);
+ at(5190);assert.equal(b.observe(t.snapshot(),5190,true),6);
+ at(5500);assert.equal(b.observe(t.snapshot(),5500,true),null);
+});
+test('without preparation the first workout starts with GO and the final workout ends with REST',()=>{
+ let n=0;const t=new Timer({ready:0,work:2,rest:0,sets:1,reps:1,cool:0},()=>n),b=new BoundaryCues();
+ b.observe(t.snapshot(),n,true);t.start();assert.equal(b.observe(t.snapshot(),n,true),6);b.consume();
+ n=1900;b.observe(t.snapshot(),n,true);n=2000;assert.equal(b.observe(t.snapshot(),n,true),7);
+ b.consume();assert.equal(b.observe(t.snapshot(),n+20,true),null);
+});

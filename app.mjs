@@ -1,4 +1,4 @@
-import{Timer,Countdown,bounds,clock,normalize}from './timer.mjs';
+import{Timer,Countdown,BoundaryCues,bounds,clock,normalize}from './timer.mjs';
 const $=id=>document.getElementById(id);
 const prefKey='hiit-timer:preferences:v1',templateKey='hiit-timer:templates:v1';
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f;}catch{return f;}};
@@ -7,10 +7,10 @@ const label={ready:'準備',work:'鍛鍊',rest:'休息',between:'循環間休息
 const longLabel={ready:'準備時間',work:'鍛鍊時間',rest:'休息時間',reps:'每循環週期',sets:'循環次數',between:'循環間休息',cool:'冷卻時間'};
 const old=read(prefKey,{});let config=normalize(old?.config),voice=old?.voice!==false,volume=Number.isFinite(old?.volume)?Math.max(0,Math.min(100,old.volume)):85;
 let templates=read(templateKey,[]);templates=Array.isArray(templates)?templates.filter(x=>typeof x?.name==='string'&&x.config).slice(0,30):[];
-const timer=new Timer(config),countdown=new Countdown();
+const timer=new Timer(config),countdown=new Countdown(),boundaries=new BoundaryCues();
 let frame, lock=null, requesting=false, waiting=null, refreshPending=false, reloading=false;
 const busy=s=>s.mode==='running'||s.mode==='paused';
-const audioFiles=['one','two','three','four','five'];
+const audioFiles=['one','two','three','four','five','go','rest'];
 let context,activeSound,audioPrepared,clips,resuming=false,audioFailed=false,requestedAt=0;
 const audioSession=navigator.audioSession;
 function requestMix(){
@@ -80,7 +80,9 @@ function render(){
  $('skip').disabled=!busy(s);$('reset').disabled=s.mode==='idle';maybeRefresh(s);if(dialog.open)syncSettingsLock(s);
  // Wait for the current cue to be playable; never queue expired seconds.
  const audible=voice&&volume&&!document.hidden;
- const n=audible&&!canPlay()?null:countdown.cue(s,!!audible);
+ const boundary=boundaries.observe(s,Date.now(),!!audible);
+ if(boundary&&canPlay()&&play(boundary))boundaries.consume();
+ const n=audible&&(!canPlay()||activeSound||boundary)?null:countdown.cue(s,!!audible);
  if(n)play(n);showAudioRecovery(s);
  if(s.mode==='done')releaseLock();
  return s;
@@ -90,10 +92,10 @@ function tick(){if(frame!==undefined)cancelAnimationFrame(frame);loop();}
 $('primary').addEventListener('click',()=>{if(timer.mode==='running'){timer.pause();stopSound();releaseLock();}
  else{if(timer.mode==='done')countdown.clear();if(voice)prepare();timer.start();refreshLock();}tick();});
 $('reset').addEventListener('click',()=>{timer.reset(config);countdown.clear();stopSound();releaseLock();tick();});
-$('skip').addEventListener('click',()=>{stopSound();timer.skip();tick();});
-function foreground(){if(document.hidden){stopSound();releaseLock();}else if(timer.mode==='running'){if(voice&&volume){requestMix();resumeAudio();}refreshLock();}tick();}
+$('skip').addEventListener('click',()=>{stopSound();timer.skip();boundaries.sync(timer.snapshot(),Date.now());tick();});
+function foreground(){if(document.hidden){stopSound();releaseLock();boundaries.clear();}else if(timer.mode==='running'){if(voice&&volume){requestMix();resumeAudio();}refreshLock();}tick();}
 document.addEventListener('visibilitychange',foreground);window.addEventListener('pageshow',foreground);
-window.addEventListener('pagehide',()=>{stopSound();releaseLock();});
+window.addEventListener('pagehide',()=>{stopSound();releaseLock();boundaries.clear();});
 
 function persist(){if(!save(prefKey,{config,voice,volume}))put('templateNotice','儲存空間不可用，本次變更不會保留。');}
 const form=$('settingsForm'),dialog=$('settings'),fields={};

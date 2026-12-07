@@ -20,6 +20,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         Object.defineProperty(navigator, 'audioSession', {value: session, configurable: true});
         window.mockAudioSession = session;
         window.played = [];
+        window.cueClips = {};
         const original = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function(...args) {
           if (this.buffer?.duration > 0.08) window.played.push(this.buffer.duration);
@@ -103,6 +104,26 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
                          mockAudioSession.dispatchEvent(new Event('statechange'));""")
         expect(page.locator('#recover-audio')).to_be_hidden()
         page.wait_for_function('n => played.length > n', arg=before)
+        page.locator('#reset').click()
+        # Natural prepare -> work -> rest, still offline. Match actual decoded clip duration.
+        page.evaluate("""async () => {
+          const ctx = new OfflineAudioContext(1, 1, 44100);
+          for (const cue of ['go','rest']) {
+            const r = await fetch('./'+cue+'.mp3');
+            if (!r.ok) throw new Error('Missing offline '+cue);
+            cueClips[cue] = (await ctx.decodeAudioData(await r.arrayBuffer())).duration;
+          }
+        }""")
+        page.locator('#open').click()
+        for key,value in {'ready':1,'work':2,'rest':2}.items():
+            field=page.locator('#setting-'+key);field.fill(str(value));field.press('Tab')
+        page.locator('#close').click()
+        before=page.evaluate('played.length')
+        page.locator('#primary').click()
+        expect(page.locator('#phase')).to_have_text('鍛鍊')
+        page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.go)<0.002)",arg=before)
+        expect(page.locator('#phase')).to_have_text('休息')
+        page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.rest)<0.002)",arg=before)
         page.locator('#reset').click()
         assert not errors,errors
         print('PASS: project subpath, five viewports, templates, offline app + audio, play/pause/resume, skip, reset, no duplicate cue')

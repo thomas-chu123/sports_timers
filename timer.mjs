@@ -29,3 +29,29 @@ export class Countdown{
 }
 export function clock(seconds){const m=Math.floor(seconds/60),s=seconds%60;return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');}
 
+
+/** Emits transition clips only for a naturally observed boundary. 6=GO, 7=REST. */
+export class BoundaryCues{
+ clear(){this.prev=null;this.pending=null;}
+ sync(s,now){this.prev={s,now};this.pending=null;}
+ consume(){this.pending=null;}
+ observe(s,now,enabled){
+  const prior=this.prev;
+  this.prev={s,now};
+  if(!enabled||s.mode==='idle'||s.mode==='paused'){this.pending=null;return null;}
+  if(prior){
+   const p=prior.s;
+   const start=p.mode==='idle'&&s.mode==='running'&&s.elapsed<360;
+   const natural=p.mode==='running'&&now-prior.now<=360&&(
+    (s.index===p.index+1&&s.phase&&s.elapsed-s.phase.start<=360)||
+    (s.mode==='done'&&p.next===undefined&&p.phase&&p.phase.end-p.elapsed<=360)
+   );
+   if(start||natural){
+    const value=s.phase?.type==='work'?6:p.phase?.type==='work'?7:null;
+    this.pending=value?{value,until:now+450,index:s.index}:null;
+   }else if(p.index!==s.index)this.pending=null;
+  }
+  if(this.pending&&now<=this.pending.until&&this.pending.index===s.index)return this.pending.value;
+  this.pending=null;return null;
+ }
+}
