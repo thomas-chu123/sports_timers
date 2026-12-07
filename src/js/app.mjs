@@ -1,5 +1,8 @@
+import './version.js';
 import{Timer,Countdown,BoundaryCues,bounds,clock,normalize}from './timer.mjs';
 const $=id=>document.getElementById(id);
+const appVersion='v'+globalThis.HIIT_VERSION;
+$('appVersion').textContent='目前版本 '+appVersion;
 const prefKey='hiit-timer:preferences:v1',templateKey='hiit-timer:templates:v1';
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f;}catch{return f;}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}catch{return false;}};
@@ -67,7 +70,28 @@ async function refreshLock(){
 function showWake(){const el=$('wake');el.hidden=timer.mode!=='running';el.textContent=lock?'螢幕常亮已啟用':'請保持畫面開啟';}
 function releaseLock(){if(lock){const old=lock;lock=null;old.release().catch(()=>{});}showWake();}
 const put=(id,v)=>{const el=$(id),t=String(v);if(el.textContent!==t)el.textContent=t;};
-function maybeRefresh(s){const button=$('update');button.hidden=!(waiting||refreshPending);button.disabled=busy(s);button.textContent=busy(s)?'訓練結束後更新':'更新版本';}
+let registration=null,versionWorker=null,targetVersion='',checking=false,accepted=false;
+function maybeRefresh(s){
+ const button=$('update'), pending=waiting||refreshPending;
+ button.hidden=!(registration||pending);
+ button.disabled=checking||!!(pending&&busy(s));
+ put('update',pending?(busy(s)?'訓練結束後更新':targetVersion?'更新至 '+targetVersion:'更新版本'):'檢查更新');
+}
+function showUpdate(worker){
+ if(!worker||worker===versionWorker)return;
+ versionWorker=worker;targetVersion='';
+ put('updateStatus','有新版本');
+ const channel=new MessageChannel();
+ const timeout=setTimeout(()=>channel.port1.close(),1500);
+ channel.port1.onmessage=event=>{
+  clearTimeout(timeout);channel.port1.close();const version=event.data?.version;
+  if(versionWorker!==worker||typeof version!=='string'||!/^\d+\.\d+\.\d+$/.test(version))return;
+  targetVersion='v'+version;
+  put('updateStatus','可更新至 '+targetVersion);
+  maybeRefresh(timer.snapshot());
+ };
+ try{worker.postMessage({type:'HIIT_GET_VERSION'},[channel.port2]);}catch{clearTimeout(timeout);channel.port1.close();}
+}
 function render(){
  const s=timer.snapshot(),p=s.phase,q=s.next;
  $('hero').dataset.phase=p?.type??'done';$('nextCard').dataset.phase=q?.type??'done';
@@ -149,14 +173,41 @@ $('deleteTemplate').addEventListener('click',()=>{if(busy(timer.snapshot()))retu
  templates=next;templateMenu();put('templateNotice','已刪除模板。');});
 function refresh(){if(!reloading){reloading=true;location.reload();}}
 if('serviceWorker' in navigator){
- let hadController=!!navigator.serviceWorker.controller,accepted=false;
- navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController){refreshPending=true;waiting=null;const s=timer.snapshot();if(accepted&&!busy(s))refresh();else maybeRefresh(s);}hadController=true;});
- navigator.serviceWorker.register('./sw.js').then(reg=>{
-  const announce=()=>{if(reg.waiting&&navigator.serviceWorker.controller){waiting=reg.waiting;maybeRefresh(timer.snapshot());}};
-  announce();reg.addEventListener('updatefound',()=>{const w=reg.installing;w?.addEventListener('statechange',announce);});
+ let hadController=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  if(hadController){refreshPending=true;waiting=null;const s=timer.snapshot();
+   if(accepted&&!busy(s)){refresh();return;}
+   showUpdate(navigator.serviceWorker.controller);maybeRefresh(s);
+  }
+  hadController=true;
+ });
+ let announce=()=>{};
+ navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+  registration=reg;
+  announce=()=>{if(reg.waiting&&navigator.serviceWorker.controller){waiting=reg.waiting;showUpdate(waiting);maybeRefresh(timer.snapshot());}};
+  const watch=w=>w?.addEventListener('statechange',()=>{
+   announce();
+   if(w.state==='redundant'&&!reg.waiting)put('updateStatus','新版未能下載，仍使用 '+appVersion);
+  });
+  watch(reg.installing);announce();maybeRefresh(timer.snapshot());
+  reg.addEventListener('updatefound',()=>watch(reg.installing));
   let lastCheck=Date.now();window.addEventListener('pageshow',()=>{if(navigator.onLine&&Date.now()-lastCheck>60000){lastCheck=Date.now();reg.update().catch(()=>{});}});
   return navigator.serviceWorker.ready;
  }).then(()=>put('offline','離線資源已備妥')).catch(()=>put('offline','無法準備離線資源'));
- $('update').addEventListener('click',()=>{if(busy(timer.snapshot()))return;if(refreshPending){refresh();return;}if(waiting){accepted=true;waiting.postMessage({type:'HIIT_SKIP_WAITING'});}});
+ $('update').addEventListener('click',async()=>{
+  const s=timer.snapshot();
+  if(waiting||refreshPending){
+   if(busy(s))return;
+   if(refreshPending){refresh();return;}
+   accepted=true;waiting.postMessage({type:'HIIT_SKIP_WAITING'});return;
+  }
+  if(!registration||checking)return;
+  if(!navigator.onLine){put('updateStatus','目前離線，正在使用 '+appVersion);return;}
+  checking=true;put('updateStatus','正在檢查…');maybeRefresh(s);
+  try{await registration.update();announce();
+   if(!waiting&&!refreshPending)put('updateStatus',registration.installing?'正在下載新版…':'目前已是最新版本 '+appVersion);
+  }catch{put('updateStatus','無法檢查更新，仍使用 '+appVersion);}
+  finally{checking=false;maybeRefresh(timer.snapshot());}
+ });
 }else put('offline','目前環境不支援離線安裝');
 tick();

@@ -30,7 +30,7 @@ python3 -m http.server 8765
 ## GitHub Pages 和更新
 
 上傳到 repo 根目錄。在 Settings → Pages → Build and deployment，把 Source 選成 Deploy from a branch，選 main、/ (root) 並儲存。本專案所有站內資源都使用相對路徑，可在 /sports_timers/ 下執行。CI 在 push 和 pull request 時執行單元測試。
-每次發佈時更改 sw.js 的 CACHE 版本。新版先將完整檔案下載到新的快取，下載失敗不取代舊版。App 有運作中或暫停中的訓練時，不會主動重載；有更新按鈕時，可在訓練結束或重置後更新。若另一分頁啟用了新版，目前頁面也不會中途重載。
+每次發佈只需更新 `src/js/version.js` 的版本號。首頁與離線快取共用此版本。版本號依相容性及異動大小採 SemVer：修正用 patch、新功能用 minor、不相容變更用 major。畫面底部永遠顯示目前版本；可手動檢查更新，有新版本時同時顯示目前與新版本，點一下就更新，不另跳確認視窗。新版先將完整檔案下載到新的快取，下載失敗不取代舊版。App 有運作中或暫停中的訓練時，不會主動重載；有更新按鈕時，可在訓練結束或重置後更新。若另一分頁啟用了新版，目前頁面也不會中途重載。
 
 
 瀏覽器整合測試（開發環境選用；不影響 App 執行）：
@@ -50,6 +50,7 @@ src/
   css/style.css           # 介面與響應式版面
   js/app.mjs              # UI、語音與 PWA 互動
   js/timer.mjs            # 計時、階段及提示規則
+  js/version.js           # 正式部署版本與離線快取版本的單一來源
 sounds/                   # ElevenLabs 英文倒數、GO、REST
 images/                   # 網站及主畫面圖示
 tests/                    # 計時、靜態路徑與瀏覽器離線測試

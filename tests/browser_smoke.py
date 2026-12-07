@@ -1,11 +1,26 @@
 """Optional browser regression suite. Install Playwright, then run this file."""
-import http.server, os, pathlib, threading
+import http.server, os, pathlib, re, threading
 from playwright.sync_api import sync_playwright, expect
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
+    release = None
     def log_message(self, *args): pass
+    def do_GET(self):
+        if self.release and self.path.split('?')[0].endswith('/src/js/version.js'):
+            payload = f"globalThis.HIIT_VERSION = '{self.release}';".encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/javascript')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        return super().do_GET()
 
 site = pathlib.Path(__file__).resolve().parents[1]
+base_version = re.search(r"\d+\.\d+\.\d+", (site/'src/js/version.js').read_text()).group()
+major,minor,patch = base_version.split('.')
+next_version = f'{major}.{minor}.{int(patch)+1}'
 handler = lambda *args, **kwargs: Quiet(*args, directory=site.parent, **kwargs)
 with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -132,6 +147,26 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('#phase')).to_have_text('休息')
         page.wait_for_function("offset=>played.slice(offset).some(n=>Math.abs(n-cueClips.rest)<0.002)",arg=before)
         page.locator('#reset').click()
+        expect(page.locator('#appVersion')).to_have_text('目前版本 v'+base_version)
+        page.locator('#update').click()
+        expect(page.locator('#updateStatus')).to_contain_text('目前離線')
+        context.set_offline(False)
+        Quiet.release = next_version
+        page.locator('#update').click()
+        expect(page.locator('#update')).to_have_text('更新至 v'+next_version, timeout=14000)
+        expect(page.locator('#appVersion')).to_have_text('目前版本 v'+base_version)
+        page.locator('#primary').click()
+        expect(page.locator('#update')).to_be_disabled()
+        page.locator('#reset').click()
+        expect(page.locator('#appVersion')).to_have_text('目前版本 v'+base_version)
+        page.locator('#update').click()
+        expect(page.locator('#appVersion')).to_have_text('目前版本 v'+next_version, timeout=14000)
+        context.set_offline(True)
+        page.reload()
+        expect(page.locator('#appVersion')).to_have_text('目前版本 v'+next_version)
+        page.locator('#open').click()
+        expect(page.locator('#templates option').last).to_have_text('解鎖後建立')
+        page.locator('#close').click()
         assert not errors,errors
         print('PASS: project subpath, five viewports, templates, offline app + audio, play/pause/resume, skip, reset, no duplicate cue')
         browser.close()

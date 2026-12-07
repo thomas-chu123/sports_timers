@@ -7,7 +7,7 @@ test('every manifest resource, app reference and sound is reachable in a Pages s
  const sw=read('sw.js'), html=read('index.html'), manifest=JSON.parse(read('manifest.webmanifest'));
  const paths=sw.match(/const files=\[(.*?)\];/s)[1];
  const cached=new Set([...paths.matchAll(/'([^']+)'/g)].map(m=>m[1]));
- const required=[...manifest.icons.map(i=>i.src),...[...html.matchAll(/(?:href|src)="(\.\/[^"]+)"/g)].map(m=>m[1]),...['one','two','three','four','five','go','rest'].map(name=>'./sounds/'+name+'.mp3')];
+ const required=['./src/js/version.js',...manifest.icons.map(i=>i.src),...[...html.matchAll(/(?:href|src)="(\.\/[^"]+)"/g)].map(m=>m[1]),...['one','two','three','four','five','go','rest'].map(name=>'./sounds/'+name+'.mp3')];
  for(const p of required)assert.ok(cached.has(p),p+' absent from pre-cache');
  for(const p of cached)assert.ok(existsSync(new URL(p,root)),p+' absent from repository');
  const publicUrl=new URL('https://example.org/sports_timers/');
