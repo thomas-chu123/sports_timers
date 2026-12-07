@@ -10,20 +10,56 @@ let templates=read(templateKey,[]);templates=Array.isArray(templates)?templates.
 const timer=new Timer(config),countdown=new Countdown();
 let frame, lock=null, requesting=false, waiting=null, refreshPending=false, reloading=false;
 const busy=s=>s.mode==='running'||s.mode==='paused';
-const audioFiles=[null,'one','two','three','four','five'];
-let context, activeSound, audioPrepared;
-const rawClips=Promise.all(audioFiles.slice(1).map(async name=>{const r=await fetch('./'+name+'.mp3');if(!r.ok)throw Error('Audio file missing');return r.arrayBuffer();})).catch(()=>null);
-function unlock(){
- try{if(!context){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;context=new C();const b=context.createBufferSource();b.buffer=context.createBuffer(1,1,context.sampleRate);b.connect(context.destination);b.start(0);}
- if(context.state!=='running')context.resume().catch(()=>{});
- if(!audioPrepared)audioPrepared=rawClips.then(r=>r?Promise.all(r.map(a=>context.decodeAudioData(a.slice(0)))):null).catch(()=>null);
- }catch{}
+const audioFiles=['one','two','three','four','five'];
+let context,activeSound,audioPrepared,clips,resuming=false,audioFailed=false,requestedAt=0;
+const audioSession=navigator.audioSession;
+function requestMix(){
+ // A foreground cue should coexist with Spotify instead of asking for exclusive playback.
+ try{if(audioSession&&audioSession.type!=='ambient')audioSession.type='ambient';}catch{}
 }
-let clips;function prepare(){unlock();audioPrepared?.then(r=>{clips=r;});}
+requestMix();
+const rawClips=Promise.all(audioFiles.map(async name=>{const r=await fetch('./'+name+'.mp3');if(!r.ok)throw Error('Audio file missing');return r.arrayBuffer();}));
+rawClips.catch(()=>{audioFailed=true;});
+let offlineDecoder;
+try{const C=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(C)offlineDecoder=new C(1,1,44100);}catch{}
+function decodeWith(decoder){return rawClips.then(list=>Promise.all(list.map(a=>new Promise((resolve,reject)=>{const promise=decoder.decodeAudioData(a.slice(0),resolve,reject);promise?.then(resolve,reject);}))));}
+let predecoded=offlineDecoder?decodeWith(offlineDecoder).catch(()=>null):null;
+predecoded?.then(r=>{if(r)clips=r;});
+function resumeAudio(force=false){
+ if(!context||document.hidden||(!force&&resuming)||context.state==='running')return;
+ if(!force&&audioSession?.state==='interrupted')return;
+ resuming=true;try{context.resume().catch(()=>{}).finally(()=>{resuming=false;});}catch{resuming=false;}
+}
+function prepare(){
+ requestMix();requestedAt=Date.now();
+ try{if(!context){
+  const C=window.AudioContext||window.webkitAudioContext;if(!C){audioFailed=true;return;}
+  context=new C();
+  context.addEventListener('statechange',()=>{if(context.state==='running'&&!document.hidden&&timer.mode==='running')tick();});
+  // Unlock Web Audio from a real tap, before any async decode or download.
+  const b=context.createBufferSource();b.buffer=context.createBuffer(1,1,context.sampleRate);b.connect(context.destination);b.start(0);
+ }
+ resumeAudio(true);
+ if(!audioPrepared)audioPrepared=Promise.resolve(predecoded).then(r=>r||decodeWith(context)).then(r=>{clips=r;return r;}).catch(()=>{audioFailed=true;return null;});
+ }catch{audioFailed=true;}
+}
+const recovery=document.createElement('button');
+recovery.id='recover-audio';recovery.hidden=true;recovery.type='button';recovery.textContent='重新啟用倒數語音';
+$('offline').after(recovery);
+recovery.addEventListener('click',()=>{prepare();tick();});
+function canPlay(){return !!clips&&context?.state==='running'&&audioSession?.state!=='interrupted'&&!document.hidden;}
+function showAudioRecovery(s){
+ recovery.hidden=!(s.mode==='running'&&voice&&volume&&!document.hidden&&!canPlay()&&(audioFailed||Date.now()-requestedAt>600));
+}
 function stopSound(){if(activeSound){try{activeSound.stop();}catch{}activeSound=null;}}
-function play(n){if(!clips||context?.state!=='running'||!voice||!volume||document.hidden)return false;
- stopSound();const source=context.createBufferSource(),gain=context.createGain();source.buffer=clips[n-1];gain.gain.value=volume/100;source.connect(gain).connect(context.destination);
- source.onended=()=>{if(activeSound===source)activeSound=null;};activeSound=source;source.start();return true;}
+function play(n){if(!canPlay()||!voice||!volume)return false;
+ try{stopSound();const source=context.createBufferSource(),gain=context.createGain();source.buffer=clips[n-1];gain.gain.value=volume/100;source.connect(gain).connect(context.destination);
+ source.onended=()=>{if(activeSound===source)activeSound=null;};activeSound=source;source.start();return true;}catch{return false;}}
+audioSession?.addEventListener?.('statechange',()=>{
+ if(audioSession.state==='interrupted')stopSound();
+ else if(timer.mode==='running'&&voice&&volume)resumeAudio();
+ if(timer.mode==='running')tick();
+});
 async function refreshLock(){
  if(!navigator.wakeLock||requesting||lock||document.hidden||timer.mode!=='running')return;
  requesting=true;try{const requested=await navigator.wakeLock.request('screen');if(timer.mode!=='running'||document.hidden){await requested.release();return;}lock=requested;
@@ -42,9 +78,10 @@ function render(){
  $('fill').style.transform='scaleX('+(p?Math.min(1,(p.end-s.elapsed)/(p.end-p.start)):0)+')';
  put('primary',{idle:'▶ 開始',running:'Ⅱ 暫停',paused:'▶ 繼續',done:'↻ 再做一次'}[s.mode]);
  $('skip').disabled=!busy(s);$('reset').disabled=s.mode==='idle';maybeRefresh(s);if(dialog.open)syncSettingsLock(s);
- // While priming audio, do not mark a cue used until clips become available.
- const n=(voice&&volume&&!clips&&!document.hidden)?null:countdown.cue(s,!document.hidden);
- if(n)play(n);
+ // Wait for the current cue to be playable; never queue expired seconds.
+ const audible=voice&&volume&&!document.hidden;
+ const n=audible&&!canPlay()?null:countdown.cue(s,!!audible);
+ if(n)play(n);showAudioRecovery(s);
  if(s.mode==='done')releaseLock();
  return s;
 }
@@ -54,7 +91,7 @@ $('primary').addEventListener('click',()=>{if(timer.mode==='running'){timer.paus
  else{if(timer.mode==='done')countdown.clear();if(voice)prepare();timer.start();refreshLock();}tick();});
 $('reset').addEventListener('click',()=>{timer.reset(config);countdown.clear();stopSound();releaseLock();tick();});
 $('skip').addEventListener('click',()=>{stopSound();timer.skip();tick();});
-function foreground(){if(document.hidden){stopSound();releaseLock();}else if(timer.mode==='running'){if(context?.state==='suspended')context.resume().catch(()=>{});refreshLock();}tick();}
+function foreground(){if(document.hidden){stopSound();releaseLock();}else if(timer.mode==='running'){if(voice&&volume){requestMix();resumeAudio();}refreshLock();}tick();}
 document.addEventListener('visibilitychange',foreground);window.addEventListener('pageshow',foreground);
 window.addEventListener('pagehide',()=>{stopSound();releaseLock();});
 
@@ -93,7 +130,7 @@ function applyAudio(){voice=$('voice').checked;volume=Number($('volume').value);
  if(volume===0||!voice)stopSound();else prepare();persist();}
 $('voice').addEventListener('change',applyAudio);$('volume').addEventListener('input',applyAudio);
 $('sample').addEventListener('click',async()=>{if(timer.mode==='running'){put('audioNotice','請先暫停訓練再試聽。');return;}
- prepare();await audioPrepared;if(!voice||volume===0){put('audioNotice','請開啟語音並調高音量。');return;}put('audioNotice',play(5)?'正在播放 Five':'無法播放；請確認離線資源已下載，再點一次試聽。');});
+ prepare();await audioPrepared;if(!voice||volume===0){put('audioNotice','請開啟語音並調高音量。');return;}put('audioNotice',play(5)?'正在播放 Five':'目前無法播放；請確認媒體音量與靜音模式，再點一次試聽。');});
 $('open').addEventListener('click',()=>{const s=timer.snapshot();fill();templateMenu();$('voice').checked=voice;$('volume').value=volume;put('volumeOut',volume+'%');
  syncSettingsLock(s);put('audioNotice','');put('templateNotice','');dialog.showModal();});
 $('close').addEventListener('click',()=>{applyFields();dialog.close();});
