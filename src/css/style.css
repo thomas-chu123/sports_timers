@@ -15,3 +15,5 @@ dialog{width:min(95%,510px);max-height:90dvh;border:1px solid var(--line);border
 @media (max-width:360px){.app{padding-inline:10px}.digits{font-size:clamp(3rem,18vw,5.3rem)}.stats span{font-size:.64rem}}
 
 .version-badge{color:var(--text);font-variant-numeric:tabular-nums;font-size:.76rem;border:1px solid var(--line);border-radius:999px;padding:.22rem .5rem;white-space:nowrap}#updateStatus:empty{display:none}
+
+.language-row{margin:.25rem 0 .7rem;padding:.15rem 0 .5rem}.language-row select{max-width:60%;min-height:44px}.setting-row>span{min-width:0}.hero-top{flex-wrap:wrap}.next strong:first-of-type{overflow-wrap:anywhere}

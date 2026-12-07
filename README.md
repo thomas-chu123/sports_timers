@@ -1,6 +1,6 @@
 # HIIT Timer｜高強度間歇訓練
 
-純 HTML、CSS、Vanilla JavaScript，無後端、資料庫、下載依賴或付費 API。繁體中文介面；設定與最多 30 組自訂模板只存在目前瀏覽器，不上傳、不跨裝置同步。
+純 HTML、CSS、Vanilla JavaScript，無後端、資料庫、下載依賴或付費 API。設定可切換繁體中文（預設）、English 或日本語；介面語言保存在本機，離線可切換。倒數、GO 及 REST 維持英文；設定與最多 30 組自訂模板只存在目前瀏覽器，不上傳、不跨裝置同步。
 
 ## iPhone／iPad
 
@@ -51,6 +51,7 @@ src/
   js/app.mjs              # UI、語音與 PWA 互動
   js/timer.mjs            # 計時、階段及提示規則
   js/version.js           # 正式部署版本與離線快取版本的單一來源
+  js/i18n.mjs             # 三語介面詞庫
 sounds/                   # ElevenLabs 英文倒數、GO、REST
 images/                   # 網站及主畫面圖示
 tests/                    # 計時、靜態路徑與瀏覽器離線測試
