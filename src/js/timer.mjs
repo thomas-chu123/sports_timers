@@ -8,10 +8,15 @@ export function plan(input){const c=normalize(input),out=[];let end=0;
  if(s<c.sets)add('between',c.between,s,c.reps);}
  add('cool',c.cool);return out;}
 export class Timer{
- constructor(input,now=()=>Date.now()){this.now=now;this.reset(input);}
- reset(input=this.config){this.config=normalize(input);this.phases=plan(this.config);this.total=this.phases.at(-1).end;this.elapsed=0;this.anchor=0;this.mode='idle';}
+ constructor(input,now=()=>Date.now(),onElapsed=null){this.now=now;this.onElapsed=onElapsed;this.reset(input);}
+ reset(input=this.config){this.config=normalize(input);this.phases=plan(this.config);this.total=this.phases.at(-1).end;this.elapsed=0;this.accounted=0;this.anchor=0;this.mode='idle';}
  start(){if(this.mode==='done')this.reset();if(this.mode==='idle'||this.mode==='paused'){this.anchor=this.now();this.mode='running';}}
- snapshot(){const elapsed=Math.max(0,Math.min(this.total,this.elapsed+(this.mode==='running'?Math.max(0,this.now()-this.anchor):0)));
+ snapshot(){const now=this.now(),running=this.mode==='running';
+ const elapsed=Math.max(0,Math.min(this.total,this.elapsed+(running?Math.max(0,now-this.anchor):0)));
+ if(running&&elapsed>this.accounted){
+  const from=this.accounted;this.accounted=elapsed;
+  this.onElapsed?.(this.phases,from,elapsed,this.anchor-this.elapsed,now);
+ }
  if(elapsed>=this.total){this.mode='done';this.elapsed=this.total;}
  const index=this.phases.findIndex(p=>elapsed<p.end),phase=this.phases[index],next=this.phases[index+1];
  const c=this.config, rep=phase?.rep??0,set=phase?.set??0;
@@ -19,7 +24,7 @@ export class Timer{
  const remainingSets=!phase||phase.type==='cool'?0:phase.type==='between'?c.sets-set:c.sets-(set||1)+1;
  return {mode:this.mode,elapsed,index,phase,next:phase?next:undefined,seconds:phase?Math.ceil((phase.end-elapsed)/1000):0,totalSeconds:Math.ceil((this.total-elapsed)/1000),remainingReps,remainingSets};}
  pause(){if(this.mode==='running'){const s=this.snapshot();if(s.mode!=='done'){this.elapsed=s.elapsed;this.mode='paused';}}}
- skip(){const s=this.snapshot();if(!s.phase)return;this.elapsed=s.phase.end;this.anchor=this.now();this.snapshot();}
+ skip(){const s=this.snapshot();if(!s.phase)return;this.elapsed=s.phase.end;this.accounted=this.elapsed;this.anchor=this.now();this.snapshot();}
 }
 export class Countdown{
  seen=new Set();

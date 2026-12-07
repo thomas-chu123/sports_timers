@@ -1,4 +1,5 @@
 import './version.js';
+import {MonthlyStats} from './stats.mjs';
 import {safeLanguage,translate} from './i18n.mjs';
 import{Timer,Countdown,BoundaryCues,bounds,clock,normalize}from './timer.mjs';
 const $=id=>document.getElementById(id);
@@ -28,7 +29,9 @@ const safeVoice=value=>value==='male'?'male':'female';
 let voiceStyle=safeVoice(old?.voiceStyle);
 $('voiceStyle').value=voiceStyle;
 let templates=read(templateKey,[]);templates=Array.isArray(templates)?templates.filter(x=>typeof x?.name==='string'&&x.config).slice(0,30):[];
-const timer=new Timer(config),countdown=new Countdown(),boundaries=new BoundaryCues();
+const statsKey='hiit-timer:monthly-work:v1';
+const trainingLog=new MonthlyStats(()=>read(statsKey,null),data=>save(statsKey,data));
+const timer=new Timer(config,undefined,(...elapsed)=>trainingLog.record(...elapsed)),countdown=new Countdown(),boundaries=new BoundaryCues();
 let frame, lock=null, requesting=false, waiting=null, refreshPending=false, reloading=false;
 const busy=s=>s.mode==='running'||s.mode==='paused';
 const audioFiles=['one','two','three','four','five','go','rest'];
@@ -116,8 +119,59 @@ function showUpdate(worker){
  };
  try{worker.postMessage({type:'HIIT_GET_VERSION'},[channel.port2]);}catch{clearTimeout(timeout);channel.port1.close();}
 }
+const statsDialog=$('monthStats');
+let drawnAt=-1;
+function statTime(ms,compact=false){
+ if(ms==null)return '–';
+ const seconds=ms>0?Math.max(1,Math.floor(ms/1000)):0;
+ const m=Math.floor(seconds/60),h=Math.floor(m/60),s=seconds%60;
+ if(!m)return t('statSec',{n:seconds});
+ if(compact)return h?t('statHour',{n:Number((seconds/3600).toFixed(1))}):t('statMin',{n:m});
+ return h?t('statHourMin',{h,m:m%60}):t(s?'statMinSec':'statMin',{m,s,n:m});
+}
+function drawStats(now=Date.now(),force=false){
+ if(!force&&now>=drawnAt&&now-drawnAt<1000)return;
+ drawnAt=now;
+ const {month,weeks,total,average,saved}=trainingLog.summary(now);
+ put('statsMonth',new Intl.DateTimeFormat(language,{year:'numeric',month:'long'}).format(month));
+ const weekday=new Intl.DateTimeFormat(language,{weekday:'short',timeZone:'UTC'});
+ const hd=(text)=>{const node=document.createElement('th');node.scope='col';node.textContent=text;return node;};
+ $('statsWeekdays').replaceChildren(...Array.from({length:7},(_,i)=>hd(weekday.format(new Date(Date.UTC(2024,0,1+i))))),hd(t('weekAverage')));
+ const rows=weeks.map(w=>{
+  const row=document.createElement('tr');
+  for(const day of w.days){
+   const cell=row.insertCell();
+   if(!day)continue;
+   const {day:n,ms,today}=day;
+   cell.dataset.day=n;
+   cell.className=ms===null?'future':ms>0?'active':'';
+   if(today)cell.setAttribute('aria-current','date');
+   const date=document.createElement('span'),spent=document.createElement('span');
+   date.className='date';date.textContent=n;
+   spent.className='spent';spent.textContent=statTime(ms,true);
+   if(ms!==null)cell.title=statTime(ms);
+   cell.append(date,spent);
+  }
+  const avg=row.insertCell();avg.className='week-avg';avg.textContent=statTime(w.average,true);
+  if(w.average!=null)avg.title=statTime(w.average);
+  return row;
+ });
+ $('statsCalendar').replaceChildren(...rows);
+ put('statsTotal',statTime(total));put('statsAverage',statTime(average));
+ $('statsSaveError').hidden=saved;
+}
+$('openStats').addEventListener('click',()=>{
+ timer.snapshot();trainingLog.flush(Date.now(),true);drawStats(Date.now(),true);statsDialog.showModal();
+});
+$('closeStats').addEventListener('click',()=>statsDialog.close());
+function checkpoint(){
+ timer.snapshot();
+ trainingLog.flush(Date.now(),true);
+}
+
 function render(){
- const s=timer.snapshot(),p=s.phase,q=s.next;
+ const s=timer.snapshot(),p=s.phase,q=s.next,now=Date.now();
+ trainingLog.flush(now,s.mode==='done');if(statsDialog.open)drawStats(now);
  $('hero').dataset.phase=p?.type??'done';$('nextCard').dataset.phase=q?.type??'done';
  put('phase',p?t(p.type):t('complete'));put('digits',clock(s.seconds));put('mode',t('state.'+s.mode));
  put('sequence',p?.set?t('sequence',{s:p.set,sets:config.sets,r:p.rep,reps:config.reps}):'');
@@ -137,13 +191,13 @@ function render(){
 }
 function loop(){frame=undefined;if(render().mode==='running'&&!document.hidden)frame=requestAnimationFrame(loop);}
 function tick(){if(frame!==undefined)cancelAnimationFrame(frame);loop();}
-$('primary').addEventListener('click',()=>{if(timer.mode==='running'){timer.pause();stopSound();releaseLock();}
+$('primary').addEventListener('click',()=>{if(timer.mode==='running'){timer.pause();trainingLog.flush(Date.now(),true);stopSound();releaseLock();}
  else{if(timer.mode==='done')countdown.clear();if(voice)prepare();timer.start();refreshLock();}tick();});
-$('reset').addEventListener('click',()=>{timer.reset(config);countdown.clear();stopSound();releaseLock();tick();});
+$('reset').addEventListener('click',()=>{checkpoint();timer.reset(config);countdown.clear();stopSound();releaseLock();tick();});
 $('skip').addEventListener('click',()=>{stopSound();timer.skip();boundaries.sync(timer.snapshot(),Date.now());tick();});
-function foreground(){if(document.hidden){stopSound();releaseLock();boundaries.clear();}else if(timer.mode==='running'){if(voice&&volume){requestMix();resumeAudio();}refreshLock();}tick();}
+function foreground(){trainingLog.roll(Date.now());if(document.hidden){checkpoint();stopSound();releaseLock();boundaries.clear();}else if(timer.mode==='running'){if(voice&&volume){requestMix();resumeAudio();}refreshLock();}tick();}
 document.addEventListener('visibilitychange',foreground);window.addEventListener('pageshow',foreground);
-window.addEventListener('pagehide',()=>{stopSound();releaseLock();boundaries.clear();});
+window.addEventListener('pagehide',()=>{checkpoint();stopSound();releaseLock();boundaries.clear();});
 
 function persist(){if(!save(prefKey,{config,voice,volume,language,voiceStyle}))message('templateNotice','storageUnavailable');}
 const form=$('settingsForm'),dialog=$('settings'),fields={};
@@ -161,7 +215,7 @@ function syncSettingsLock(s){
 unlockEdit.addEventListener('click',()=>{
  if(!busy(timer.snapshot())){syncSettingsLock(timer.snapshot());return;}
  if(!window.confirm(t('unlockConfirm')))return;
- timer.reset(config);countdown.clear();stopSound();releaseLock();fill();
+ checkpoint();timer.reset(config);countdown.clear();stopSound();releaseLock();fill();
  tick();fields.ready.focus({preventScroll:true});
 });
 for(const [k,[min,max]] of Object.entries(bounds)){

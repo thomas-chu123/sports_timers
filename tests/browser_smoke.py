@@ -241,6 +241,30 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('#voiceStyle')).to_have_value('male')
         expect(page.locator('#settingsTitle')).to_have_text('訓練設定')
         page.locator('#close').click()
+        # An actual workout log survives an offline update/reload and fits a narrow screen.
+        page.set_viewport_size({'width':320,'height':568})
+        page.locator('#openStats').click()
+        expect(page.locator('#monthStats')).to_be_visible()
+        expect(page.locator('#statsWeekdays th')).to_have_count(8)
+        expect(page.locator('#statsCalendar td[aria-current=date]')).to_have_count(1)
+        expect(page.locator('#statsCalendar td.active')).to_have_count(1)
+        assert page.evaluate("""() => {
+          const d = document.querySelector('#monthStats');
+          return d.scrollWidth <= d.clientWidth;
+        }""")
+        assert page.evaluate("""() => {
+          const j = JSON.parse(localStorage.getItem('hiit-timer:monthly-work:v1'));
+          return j.days.reduce((n,d)=>n+d,0) >= 8000;
+        }""") # two two-round timed workouts in the previous regression above
+        expect(page.locator('#statsTotal')).not_to_have_text('0秒')
+        page.locator('#closeStats').click()
+        page.locator('#open').click()
+        page.locator('#language').select_option('ja')
+        page.locator('#close').click()
+        page.locator('#openStats').click()
+        expect(page.locator('#monthStatsTitle')).to_have_text('今月の記録')
+        expect(page.locator('#statsWeekdays th').last).to_have_text('週平均')
+        page.locator('#closeStats').click()
         assert not errors,errors
         print('PASS: project subpath, five viewports, templates, offline app + audio, play/pause/resume, skip, reset, no duplicate cue')
         browser.close()
