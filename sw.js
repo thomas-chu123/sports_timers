@@ -1,5 +1,5 @@
 const PREFIX='hiit-timer:'+self.registration.scope+':';
-const CACHE=PREFIX+'v1.1.1';
+const CACHE=PREFIX+'v1.1.2';
 const files=['./','./index.html','./src/css/style.css','./src/js/app.mjs','./src/js/timer.mjs','./manifest.webmanifest','./images/icon.svg','./images/apple-180.png','./images/icon-192.png','./images/icon-512.png','./images/maskable-512.png','./sounds/one.mp3','./sounds/two.mp3','./sounds/three.mp3','./sounds/four.mp3','./sounds/five.mp3','./sounds/go.mp3','./sounds/rest.mp3'];
 const urls=new Set(files.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(files.map(path=>new Request(new URL(path,self.registration.scope),{cache:'reload'}))))));

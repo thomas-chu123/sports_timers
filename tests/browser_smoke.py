@@ -108,10 +108,17 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         # Natural prepare -> work -> rest, still offline. Match actual decoded clip duration.
         page.evaluate("""async () => {
           const ctx = new OfflineAudioContext(1, 1, 44100);
-          for (const cue of ['go','rest']) {
+          for (const cue of ['one','two','three','four','five','go','rest']) {
             const r = await fetch('./sounds/'+cue+'.mp3');
             if (!r.ok) throw new Error('Missing offline '+cue);
-            cueClips[cue] = (await ctx.decodeAudioData(await r.arrayBuffer())).duration;
+            const clip = await ctx.decodeAudioData(await r.arrayBuffer());
+            const pcm = clip.getChannelData(0);
+            let peak = 0, squares = 0;
+            for (const x of pcm) { peak = Math.max(peak, Math.abs(x)); squares += x*x; }
+            const rms = Math.sqrt(squares/pcm.length);
+            if (peak > 0.95 || rms < 0.13 || rms > 0.25)
+              throw new Error('Unexpected cue level '+cue+': peak '+peak+', RMS '+rms);
+            cueClips[cue] = clip.duration;
           }
         }""")
         page.locator('#open').click()
