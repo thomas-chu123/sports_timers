@@ -29,6 +29,7 @@ const safeVoice=value=>value==='male'?'male':'female';
 let voiceStyle=safeVoice(old?.voiceStyle);
 $('voiceStyle').value=voiceStyle;
 let templates=read(templateKey,[]);templates=Array.isArray(templates)?templates.filter(x=>typeof x?.name==='string'&&x.config).slice(0,30):[];
+let loadedTemplate=null;
 const statsKey='hiit-timer:monthly-work:v1';
 const trainingLog=new MonthlyStats(()=>read(statsKey,null),data=>save(statsKey,data));
 const timer=new Timer(config,undefined,(...elapsed)=>trainingLog.record(...elapsed)),countdown=new Countdown(),boundaries=new BoundaryCues();
@@ -234,8 +235,15 @@ function fill(){for(const [k,el] of Object.entries(fields))el.value=config[k];}
 function applyFields(){if(busy(timer.snapshot()))return;
  const values=Object.fromEntries(Object.entries(fields).map(([k,el])=>[k,el.value===''?config[k]:el.value]));const next=normalize(values);
  if(Object.keys(next).some(k=>next[k]!==config[k])){config=next;timer.reset(config);countdown.clear();persist();tick();}fill();}
-function templateMenu(selected=-1){const el=$('templates');el.replaceChildren(new Option(t(templates.length?'chooseTemplate':'noTemplates'),''));
- for(const [i,t] of templates.entries())el.add(new Option(t.name,String(i),false,i===selected));}
+function syncTemplateSave(){
+ const entry=templates[selected()];
+ $('updateTemplate').disabled=loadedTemplate===null||entry?.name!==loadedTemplate;
+}
+function templateMenu(index=templates.findIndex(x=>x.name===loadedTemplate)){
+ const el=$('templates');el.replaceChildren(new Option(t(templates.length?'chooseTemplate':'noTemplates'),''));
+ for(const [i,entry] of templates.entries())el.add(new Option(entry.name,String(i),false,i===index));
+ syncTemplateSave();
+}
 function applyAudio(){voice=$('voice').checked;volume=Number($('volume').value);put('volumeOut',volume+'%');
  if(volume===0||!voice)stopSound();else prepare();persist();}
 $('voice').addEventListener('change',applyAudio);$('volume').addEventListener('input',applyAudio);
@@ -256,15 +264,43 @@ $('close').addEventListener('click',()=>{applyFields();dialog.close();});
 dialog.addEventListener('close',()=>{previewRequest++;});
 form.addEventListener('submit',e=>{e.preventDefault();applyFields();dialog.close();});
 const selected=()=>{const v=$('templates').value;return v===''?-1:Number(v);};
-$('loadTemplate').addEventListener('click',()=>{if(busy(timer.snapshot()))return;const t=templates[selected()];if(!t){message('templateNotice','templatePick');return;}config=normalize(t.config);timer.reset(config);countdown.clear();fill();persist();tick();message('templateNotice','templateLoaded',{name:t.name});});
-$('saveTemplate').addEventListener('click',()=>{if(busy(timer.snapshot()))return;applyFields();const name=$('templateName').value.trim();if(!name){message('templateNotice','templateName');return;}
- let i=templates.findIndex(t=>t.name===name),next=templates.slice();if(i<0&&next.length>=30){message('templateNotice','templateLimit');return;}
- if(i<0)i=next.length;else if(!window.confirm(t('templateOverwrite',{name})))return;
- next[i]={name,config};if(!save(templateKey,next)){message('templateNotice','templateStorage');return;}
- templates=next;templateMenu(i);$('templateName').value='';message('templateNotice','templateSaved',{name});});
-$('deleteTemplate').addEventListener('click',()=>{if(busy(timer.snapshot()))return;const i=selected(),t=templates[i];if(!t){message('templateNotice','templatePick');return;}
- if(!window.confirm(t('templateDelete',{name:t.name})))return;const next=templates.filter((_,j)=>j!==i);if(!save(templateKey,next)){message('templateNotice','templateDeleteFail');return;}
- templates=next;templateMenu();message('templateNotice','templateDeleted');});
+$('templates').addEventListener('change',()=>{syncTemplateSave();message('templateNotice','');});
+$('loadTemplate').addEventListener('click',()=>{
+ if(busy(timer.snapshot()))return;
+ const entry=templates[selected()];if(!entry){message('templateNotice','templatePick');return;}
+ config=normalize(entry.config);loadedTemplate=entry.name;syncTemplateSave();
+ timer.reset(config);countdown.clear();fill();persist();tick();message('templateNotice','templateLoaded',{name:entry.name});
+});
+function storeTemplate(i,name,notice){
+ const next=templates.slice();
+ next[i]={name,config};
+ if(!save(templateKey,next)){message('templateNotice','templateStorage');return false;}
+ templates=next;loadedTemplate=name;templateMenu(i);message('templateNotice',notice,{name});return true;
+}
+$('updateTemplate').addEventListener('click',()=>{
+ if(busy(timer.snapshot()))return;
+ const i=selected(),entry=templates[i];
+ if(loadedTemplate===null||entry?.name!==loadedTemplate)return;
+ applyFields();storeTemplate(i,entry.name,'templateUpdated');
+});
+$('saveTemplate').addEventListener('click',()=>{
+ if(busy(timer.snapshot()))return;
+ applyFields();const name=$('templateName').value.trim();
+ if(!name){message('templateNotice','templateName');return;}
+ let i=templates.findIndex(entry=>entry.name===name);
+ if(i<0&&templates.length>=30){message('templateNotice','templateLimit');return;}
+ if(i<0)i=templates.length;else if(!window.confirm(t('templateOverwrite',{name})))return;
+ if(storeTemplate(i,name,'templateSaved'))$('templateName').value='';
+});
+$('deleteTemplate').addEventListener('click',()=>{
+ if(busy(timer.snapshot()))return;
+ const i=selected(),entry=templates[i];if(!entry){message('templateNotice','templatePick');return;}
+ if(!window.confirm(t('templateDelete',{name:entry.name})))return;
+ const next=templates.filter((_,j)=>j!==i);
+ if(!save(templateKey,next)){message('templateNotice','templateDeleteFail');return;}
+ if(loadedTemplate===entry.name)loadedTemplate=null;
+ templates=next;templateMenu();message('templateNotice','templateDeleted');
+});
 function refresh(){if(!reloading){reloading=true;location.reload();}}
 if('serviceWorker' in navigator){
  let hadController=!!navigator.serviceWorker.controller;
