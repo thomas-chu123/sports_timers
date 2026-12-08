@@ -28,8 +28,14 @@ const old=read(prefKey,{});let language=safeLanguage(old?.language),config=norma
 const safeVoice=value=>value==='male'?'male':'female';
 let voiceStyle=safeVoice(old?.voiceStyle);
 $('voiceStyle').value=voiceStyle;
-let templates=read(templateKey,[]);templates=Array.isArray(templates)?templates.filter(x=>typeof x?.name==='string'&&x.config).slice(0,30):[];
-let loadedTemplate=null;
+const configKeys=Object.keys(bounds);
+const sameWorkout=(a,b)=>configKeys.every(key=>a[key]===b[key]);
+let templates=read(templateKey,[]);
+templates=Array.isArray(templates)?templates.filter(x=>typeof x?.name==='string'&&x.config).slice(0,30).map(x=>({name:x.name,config:normalize(x.config)})):[];
+const oldMatch=typeof old?.loadedTemplate==='string'&&templates.some(x=>x.name===old.loadedTemplate)?old.loadedTemplate:null;
+// Before v1.8.0 the app did not persist the loaded name. Restore it only from an exact, unique match.
+const legacyMatches=old?.config&&!Object.hasOwn(old,'loadedTemplate')?templates.filter(x=>sameWorkout(x.config,config)):[];
+let loadedTemplate=oldMatch??(legacyMatches.length===1?legacyMatches[0].name:null);
 const statsKey='hiit-timer:monthly-work:v1';
 const trainingLog=new MonthlyStats(()=>read(statsKey,null),data=>save(statsKey,data));
 const timer=new Timer(config,undefined,(...elapsed)=>trainingLog.record(...elapsed)),countdown=new Countdown(),boundaries=new BoundaryCues();
@@ -176,11 +182,17 @@ function checkpoint(){
  trainingLog.flush(Date.now(),true);
 }
 
+function showWorkoutTemplate(){
+ const item=loadedTemplate===null?null:templates.find(x=>x.name===loadedTemplate);
+ const el=$('activeTemplate');
+ el.hidden=!item;
+ put('activeTemplate',item?(sameWorkout(item.config,config)?item.name:t('templateUnsaved',{name:item.name})):'');
+}
 function render(){
  const s=timer.snapshot(),p=s.phase,q=s.next,now=Date.now();
  trainingLog.flush(now,s.mode==='done');if(statsDialog.open)drawStats(now);
  $('hero').dataset.phase=p?.type??'done';$('nextCard').dataset.phase=q?.type??'done';
- put('phase',p?t(p.type):t('complete'));put('digits',clock(s.seconds));put('mode',t('state.'+s.mode));
+ showWorkoutTemplate();put('phase',p?t(p.type):t('complete'));put('digits',clock(s.seconds));put('mode',t('state.'+s.mode));
  put('sequence',p?.set?t('sequence',{s:p.set,sets:config.sets,r:p.rep,reps:config.reps}):'');
  put('next',q?t(q.type):p?t('complete'):'—');put('nextTime',q?clock(q.seconds):'—');
  put('reps',s.remainingReps);put('sets',s.remainingSets);put('total',clock(s.totalSeconds));
@@ -206,7 +218,7 @@ function foreground(){trainingLog.roll(Date.now());if(document.hidden){checkpoin
 document.addEventListener('visibilitychange',foreground);window.addEventListener('pageshow',foreground);
 window.addEventListener('pagehide',()=>{checkpoint();stopSound();releaseLock();boundaries.clear();});
 
-function persist(){if(!save(prefKey,{config,voice,volume,language,voiceStyle}))message('templateNotice','storageUnavailable');}
+function persist(){if(!save(prefKey,{config,voice,volume,language,voiceStyle,loadedTemplate}))message('templateNotice','storageUnavailable');}
 const form=$('settingsForm'),dialog=$('settings'),fields={};
 const unlockEdit=document.createElement('button');
 unlockEdit.id='unlock-edit';unlockEdit.type='button';unlockEdit.hidden=true;
@@ -275,7 +287,7 @@ function storeTemplate(i,name,notice){
  const next=templates.slice();
  next[i]={name,config};
  if(!save(templateKey,next)){message('templateNotice','templateStorage');return false;}
- templates=next;loadedTemplate=name;templateMenu(i);message('templateNotice',notice,{name});return true;
+ templates=next;loadedTemplate=name;templateMenu(i);message('templateNotice',notice,{name});persist();showWorkoutTemplate();return true;
 }
 $('updateTemplate').addEventListener('click',()=>{
  if(busy(timer.snapshot()))return;
@@ -299,7 +311,7 @@ $('deleteTemplate').addEventListener('click',()=>{
  const next=templates.filter((_,j)=>j!==i);
  if(!save(templateKey,next)){message('templateNotice','templateDeleteFail');return;}
  if(loadedTemplate===entry.name)loadedTemplate=null;
- templates=next;templateMenu();message('templateNotice','templateDeleted');
+ templates=next;templateMenu();message('templateNotice','templateDeleted');persist();showWorkoutTemplate();
 });
 function refresh(){if(!reloading){reloading=true;location.reload();}}
 if('serviceWorker' in navigator){

@@ -32,3 +32,4 @@ dialog{width:min(95%,510px);max-height:90dvh;border:1px solid var(--line);border
 .stats-summary{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin:.65rem 0 .35rem}
 .stats-summary div{background:var(--panel);border:1px solid var(--line);padding:.5rem .65rem;border-radius:.65rem}.stats-summary dt{color:var(--soft);font-size:.74rem}.stats-summary dd{margin:.15rem 0 0;font-weight:850;color:var(--work);font-variant-numeric:tabular-nums}
 .training-calendar th span,.training-calendar .week-total,.training-calendar .week-daily{display:block}.training-calendar .week-total{color:var(--text)}.training-calendar .week-daily,.training-calendar th span+span{color:var(--cool);font-size:.9em}
+.phase-head{text-align:center;min-width:0}.active-template{display:inline-block;max-width:100%;border:1px solid #1115;border-radius:.65rem;padding:.16rem .56rem;margin-bottom:.22rem;font-size:clamp(.75rem,2.75vw,1rem);font-weight:800;line-height:1.2;overflow-wrap:anywhere}

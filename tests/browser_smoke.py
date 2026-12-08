@@ -69,6 +69,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         expect(page.locator('#offline')).to_have_text('離線資源已備妥')
         page.wait_for_function('navigator.serviceWorker.controller !== null')
         expect(page.locator('#total')).to_have_text('09:50')
+        expect(page.locator('#activeTemplate')).to_be_hidden()
         for width,height in [(320,568),(390,844),(844,390),(768,1024),(1024,768)]:
             page.set_viewport_size({'width':width,'height':height})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -284,18 +285,36 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         page.locator('#close').click()
         page.locator('#open').click()
         expect(page.locator('#templates option:checked')).to_have_text('短測試')
+        expect(page.locator('#activeTemplate')).to_have_text('短測試')
         page.locator('#setting-rest').fill('10')
         page.locator('#setting-rest').press('Tab')
+        expect(page.locator('#activeTemplate')).to_have_text('短測試（未儲存）')
         page.locator('#templates').select_option(label='解鎖後建立')
+        expect(page.locator('#activeTemplate')).to_have_text('短測試（未儲存）')
         expect(page.locator('#updateTemplate')).to_be_disabled()
         page.locator('#templates').select_option(label='短測試')
         expect(page.locator('#updateTemplate')).to_be_enabled()
         expect(page.locator('#templateName')).to_have_value('')
         page.locator('#updateTemplate').click()
         expect(page.locator('#templateNotice')).to_have_text('已更新「短測試」。')
+        expect(page.locator('#activeTemplate')).to_have_text('短測試')
         expect(page.locator('#templates option')).to_have_count(3)
         page.reload()
         expect(page.locator('#offline')).to_have_text('離線資源已備妥')
+        expect(page.locator('#activeTemplate')).to_have_text('短測試')
+        # It sits above the phase label; the page still fits at 320px.
+        assert page.evaluate("""() => {
+          const name = document.querySelector('#activeTemplate').getBoundingClientRect();
+          const phase = document.querySelector('#phase').getBoundingClientRect();
+          return name.bottom <= phase.top && document.documentElement.scrollWidth <= innerWidth;
+        }""")
+        # Migrate v1.7 and earlier when parameters uniquely identify a saved template.
+        page.evaluate("""() => {
+          const key = 'hiit-timer:preferences:v1', prefs = JSON.parse(localStorage.getItem(key));
+          delete prefs.loadedTemplate; localStorage.setItem(key, JSON.stringify(prefs));
+        }""")
+        page.reload()
+        expect(page.locator('#activeTemplate')).to_have_text('短測試')
         page.locator('#open').click()
         page.locator('#templates').select_option(label='解鎖後建立')
         page.locator('#loadTemplate').click()
@@ -307,6 +326,14 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         page.locator('#deleteTemplate').click()
         expect(page.locator('#templates option')).to_have_count(3)
         page.locator('#close').click()
+        # Remove the active template, and ensure the name does not reappear after offline restart.
+        page.locator('#open').click()
+        page.once('dialog', lambda box: box.accept())
+        page.locator('#deleteTemplate').click()
+        page.locator('#close').click()
+        expect(page.locator('#activeTemplate')).to_be_hidden()
+        page.reload()
+        expect(page.locator('#activeTemplate')).to_be_hidden()
         # Both current-phase background and next-phase accent distinguish the two rests.
         page.locator('#open').click()
         for key,value in {'ready':0,'work':10,'rest':10,'reps':2,'sets':2,'between':10}.items():
