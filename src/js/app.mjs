@@ -35,7 +35,7 @@ const trainingLog=new MonthlyStats(()=>read(statsKey,null),data=>save(statsKey,d
 const timer=new Timer(config,undefined,(...elapsed)=>trainingLog.record(...elapsed)),countdown=new Countdown(),boundaries=new BoundaryCues();
 let frame, lock=null, requesting=false, waiting=null, refreshPending=false, reloading=false;
 const busy=s=>s.mode==='running'||s.mode==='paused';
-const audioFiles=['one','two','three','four','five','go','rest'];
+const audioFiles=['one','two','three','four','five','go','rest','completed'];
 let context,activeSound,resuming=false,requestedAt=0,previewRequest=0;
 const audioSession=navigator.audioSession;
 function requestMix(){
@@ -196,7 +196,7 @@ function render(){
  if(s.mode==='done')releaseLock();
  return s;
 }
-function loop(){frame=undefined;if(render().mode==='running'&&!document.hidden)frame=requestAnimationFrame(loop);}
+function loop(){frame=undefined;const s=render();if((s.mode==='running'||boundaries.pending)&&!document.hidden)frame=requestAnimationFrame(loop);}
 function tick(){if(frame!==undefined)cancelAnimationFrame(frame);loop();}
 $('primary').addEventListener('click',()=>{if(timer.mode==='running'){timer.pause();trainingLog.flush(Date.now(),true);stopSound();releaseLock();}
  else{if(timer.mode==='done')countdown.clear();if(voice)prepare();timer.start();refreshLock();}tick();});

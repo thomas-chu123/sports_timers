@@ -34,3 +34,19 @@ test('without preparation the first workout starts with GO and the final workout
  n=1900;b.observe(t.snapshot(),n,true);n=2000;assert.equal(b.observe(t.snapshot(),n,true),7);
  b.consume();assert.equal(b.observe(t.snapshot(),n+20,true),null);
 });
+
+test('completed plays only once after a naturally finished cooldown, not after a skip',()=>{
+ let n=0;const t=new Timer({ready:0,work:2,rest:0,sets:1,reps:1,cool:5},()=>n),b=new BoundaryCues();
+ t.start();
+ n=1900;b.observe(t.snapshot(),n,true);
+ n=2000;assert.equal(b.observe(t.snapshot(),n,true),7);b.consume();
+ n=6900;b.observe(t.snapshot(),n,true);
+ n=7000;assert.equal(b.observe(t.snapshot(),n,true),8);
+ n+=200;assert.equal(b.observe(t.snapshot(),n,true),8);b.consume();
+ n+=20;assert.equal(b.observe(t.snapshot(),n,true),null);
+
+ t.reset();t.start();t.skip();b.sync(t.snapshot(),n); // skip work, enter cooldown
+ n+=100;b.observe(t.snapshot(),n,true);
+ t.skip();b.sync(t.snapshot(),n);
+ assert.equal(b.observe(t.snapshot(),n+10,true),null);
+});

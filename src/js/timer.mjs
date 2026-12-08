@@ -35,7 +35,7 @@ export class Countdown{
 export function clock(seconds){const m=Math.floor(seconds/60),s=seconds%60;return String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');}
 
 
-/** Emits transition clips only for a naturally observed boundary. 6=GO, 7=REST. */
+/** Emits transition clips only for a naturally observed boundary. 6=GO, 7=REST, 8=Completed. */
 export class BoundaryCues{
  clear(){this.prev=null;this.pending=null;}
  sync(s,now){this.prev={s,now};this.pending=null;}
@@ -52,7 +52,8 @@ export class BoundaryCues{
     (s.mode==='done'&&p.next===undefined&&p.phase&&p.phase.end-p.elapsed<=360)
    );
    if(start||natural){
-    const value=s.phase?.type==='work'?6:p.phase?.type==='work'?7:null;
+    const value=s.phase?.type==='work'?6:p.phase?.type==='work'?7:
+     s.mode==='done'&&p.phase?.type==='cool'?8:null;
     this.pending=value?{value,until:now+450,index:s.index}:null;
    }else if(p.index!==s.index)this.pending=null;
   }

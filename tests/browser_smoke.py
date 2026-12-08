@@ -89,7 +89,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         page.locator('#open').click()
         clip_durations = page.evaluate("""async () => {
           const ctx = new OfflineAudioContext(1, 1, 44100);
-          for (const style of ['male','female']) for (const cue of ['one','two','three','four','five','go','rest']) {
+          for (const style of ['male','female']) for (const cue of ['one','two','three','four','five','go','rest','completed']) {
             const r = await fetch('./sounds/'+(style === 'female' ? 'female/' : '')+cue+'.mp3');
             if (!r.ok) throw new Error('Missing offline '+cue);
             const bytes = await r.arrayBuffer();
@@ -99,7 +99,7 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
             let peak = 0, squares = 0;
             for (const x of pcm) { peak = Math.max(peak, Math.abs(x)); squares += x*x; }
             const rms = Math.sqrt(squares/pcm.length);
-            if (peak > 0.95 || rms < 0.12 || rms > 0.25 || clip.duration >= 1)
+            if (peak > 0.95 || rms < 0.12 || rms > 0.25 || clip.duration >= (cue === "completed" ? 1.4 : 1))
               throw new Error('Unexpected cue level '+cue+': peak '+peak+', RMS '+rms);
             (cueClips[style] ??= {})[cue] = clip.duration;
           }
@@ -165,24 +165,31 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         # Identify the actual compressed asset chosen, not just a similar clip length.
         for style in ('female', 'male'):
             page.locator('#open').click()
-            for key,value in {'ready':1,'work':2,'rest':5}.items():
+            for key,value in {'ready':1,'work':2,'rest':5,'cool':5}.items():
                 field=page.locator('#setting-'+key);field.fill(str(value));field.press('Tab')
             page.locator('#voiceStyle').select_option(style)
             page.locator('#close').click()
             page.evaluate('cueEvents.length = 0')
             page.locator('#primary').click()
             events = page.wait_for_function("""style => {
-              const {go,rest} = cueMarks[style];
-              const transitions = cueEvents.filter(([mark])=>mark === go || mark === rest);
-              return transitions.length >= 4 && transitions.map(([mark,phase])=>[mark === go ? 'go' : 'rest',phase]);
-            }""", arg=style, timeout=16000).json_value()
-            assert events == [['go','work'],['rest','rest'],['go','work'],['rest','cool']], (style, events)
+              const {go,rest,completed} = cueMarks[style];
+              const transitions = cueEvents.filter(([mark])=>mark === go || mark === rest || mark === completed);
+              return transitions.length >= 5 && transitions.map(([mark,phase])=>[mark === go ? 'go' : mark === rest ? 'rest' : 'completed',phase]);
+            }""", arg=style, timeout=23000).json_value()
+            assert events == [['go','work'],['rest','rest'],['go','work'],['rest','cool'],['completed','done']], (style, events)
             # All five countdown numbers, including One, were actually played during REST.
             recognized = page.evaluate("""style => {
               return ['five','four','three','two','one'].every(name =>
                 cueEvents.some(([mark,phase])=>phase === 'rest' && mark === cueMarks[style][name]));
             }""", style)
             assert recognized, style
+            cool_countdown = page.evaluate("""style => {
+              const names = ['five','four','three','two','one'];
+              const bank = cueMarks[style];
+              return cueEvents.filter(([mark,phase])=>phase === 'cool' && names.some(n=>bank[n]===mark))
+                              .map(([mark])=>names.find(n=>bank[n]===mark));
+            }""", style)
+            assert cool_countdown == ['five','four','three','two','one'], (style,cool_countdown)
             page.locator('#reset').click()
         page.locator('#open').click()
         page.locator('#voiceStyle').select_option('female')
@@ -300,6 +307,20 @@ with http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
         page.locator('#deleteTemplate').click()
         expect(page.locator('#templates option')).to_have_count(3)
         page.locator('#close').click()
+        # Both current-phase background and next-phase accent distinguish the two rests.
+        page.locator('#open').click()
+        for key,value in {'ready':0,'work':10,'rest':10,'reps':2,'sets':2,'between':10}.items():
+            f=page.locator('#setting-'+key);f.fill(str(value));f.press('Tab')
+        page.locator('#close').click()
+        page.locator('#primary').click()
+        expect(page.locator('#nextCard')).to_have_css('border-left-color','rgb(255, 130, 122)')
+        page.locator('#skip').click()
+        expect(page.locator('#hero')).to_have_css('background-color','rgb(255, 130, 122)')
+        page.locator('#skip').click()
+        expect(page.locator('#nextCard')).to_have_css('border-left-color','rgb(200, 167, 255)')
+        page.locator('#skip').click()
+        expect(page.locator('#hero')).to_have_css('background-color','rgb(200, 167, 255)')
+        page.locator('#reset').click()
         assert not errors,errors
         print('PASS: project subpath, five viewports, templates, offline app + audio, play/pause/resume, skip, reset, no duplicate cue')
         browser.close()
